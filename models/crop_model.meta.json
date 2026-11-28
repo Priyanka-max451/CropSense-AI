@@ -1,0 +1,19 @@
+{
+  "sklearn_version": "1.9.1",
+  "numpy_version": "2.5.5",
+  "features": [
+    "N",
+    "P",
+    "K",
+    "temperature",
+    "humidity",
+    "ph",
+    "rainfall",
+    "soil_type_encoded"
+  ],
+  "n_classes": 23,
+  "test_accuracy": 0.9348,
+  "test_macro_f1": 0.9329,
+  "random_state": 42,
+  "dataset": "datasets/Crop_recommendation_clean.csv"
+}

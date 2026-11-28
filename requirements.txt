@@ -1,0 +1,47 @@
+# CropSense AI — runtime dependencies (API server + soil CNN + crop model + chatbot)
+#
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu   # CPU build first (smaller)
+#   pip install -r requirements.txt
+#
+# Exact, audited versions for deployment: requirements.lock (generated in the Docker image,
+# see docs/DEPLOYMENT_GUIDE.md). Minimum versions below include known security fixes
+# (pip-audit, Nov 2026): Starlette/python-multipart (upload parsing), Pillow, Keras, urllib3, aiohttp.
+# Development / test tools: requirements-dev.txt
+
+# Web API
+fastapi>=0.120
+starlette>=1.3.1
+pydantic>=2.10,<3
+uvicorn[standard]>=0.30
+python-multipart>=0.0.31
+httpx>=0.27,<1
+python-dotenv>=1.0.1
+
+# Data / ML
+numpy>=1.26.4
+pandas>=2.2.2
+scikit-learn==1.9.1     # pinned: models/crop_model.pkl is a pickle tied to this version (see models/crop_model.meta.json)
+joblib>=1.4.2
+
+# Soil CNN + image handling
+tensorflow>=2.16.1
+keras>=3.15.0
+Pillow>=13.0.0
+opencv-python-headless>=4.10.0.84
+
+# Chatbot (Krishi Mitra): retrieval + optional LLM providers + text-to-speech
+sentence-transformers>=6.3.0
+faiss-cpu>=1.16.0
+langchain>=1.3.9
+langchain-community>=0.4.2
+langchain-text-splitters
+langchain-huggingface>=1.2.3
+anthropic>=2.9.0
+google-genai>=1.2.0
+gTTS>=2.5.0
+torch            # CPU build: see install note above
+
+# Transitive packages with security fixes
+urllib3>=2.8.0
+aiohttp>=3.14.4
+anyio>=4.14.2

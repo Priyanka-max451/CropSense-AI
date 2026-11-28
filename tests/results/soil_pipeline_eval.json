@@ -1,0 +1,64 @@
+{
+  "n_test": 164,
+  "accuracy": 0.8232,
+  "balanced_accuracy": 0.7718,
+  "wrongly_rejected": 6,
+  "per_class_recall": {
+    "alluvial": 0.5714,
+    "arid": 0.825,
+    "black": 0.8824,
+    "laterite": 0.8667,
+    "mountain": 0.8571,
+    "red": 0.8,
+    "yellow": 0.6
+  },
+  "confusion": {
+    "alluvial": {
+      "laterite": 2,
+      "arid": 1,
+      "alluvial": 4
+    },
+    "arid": {
+      "alluvial": 1,
+      "arid": 33,
+      "mountain": 4,
+      "laterite": 1,
+      "black": 1
+    },
+    "black": {
+      "black": 30,
+      "<rejected>": 2,
+      "alluvial": 1,
+      "arid": 1
+    },
+    "laterite": {
+      "laterite": 26,
+      "mountain": 2,
+      "yellow": 2
+    },
+    "mountain": {
+      "arid": 1,
+      "mountain": 24,
+      "<rejected>": 2,
+      "laterite": 1
+    },
+    "red": {
+      "red": 12,
+      "laterite": 2,
+      "arid": 1
+    },
+    "yellow": {
+      "yellow": 6,
+      "<rejected>": 2,
+      "arid": 1,
+      "laterite": 1
+    }
+  },
+  "non_soil": {
+    "non_soil_blue_sky.jpg": "rejected",
+    "non_soil_document_text.jpg": "rejected",
+    "non_soil_foliage_green.jpg": "rejected",
+    "non_soil_metal_grid.jpg": "rejected",
+    "non_soil_solid_red_graphic.jpg": "rejected"
+  }
+}

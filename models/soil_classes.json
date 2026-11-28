@@ -1,0 +1,49 @@
+{
+  "classes": [
+    "alluvial",
+    "arid",
+    "black",
+    "laterite",
+    "mountain",
+    "red",
+    "yellow"
+  ],
+  "color_centroids": {
+    "alluvial": [
+      0.642,
+      0.501,
+      0.348
+    ],
+    "arid": [
+      0.691,
+      0.569,
+      0.447
+    ],
+    "black": [
+      0.272,
+      0.251,
+      0.236
+    ],
+    "laterite": [
+      0.65,
+      0.444,
+      0.331
+    ],
+    "mountain": [
+      0.488,
+      0.474,
+      0.424
+    ],
+    "red": [
+      0.629,
+      0.285,
+      0.208
+    ],
+    "yellow": [
+      0.765,
+      0.561,
+      0.239
+    ]
+  },
+  "dataset": "Phantom-fs/Soil-Classification-Dataset (Original-Dataset), CC BY-NC 4.0"
+}

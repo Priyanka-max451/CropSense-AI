@@ -1,0 +1,23 @@
+# Keep images small and free of secrets/user data
+.git
+.venv
+**/__pycache__
+**/*.pyc
+**/.env
+**/.env.*
+!**/.env.example
+archive/
+research/
+tests/
+docs/
+cnn/dataset/
+frontend/node_modules/
+frontend/build/
+data/cropsense.db*
+data/predictions_history*.json
+backend/rag/index/
+backend/data/soilgrids_cache.json
+models/backup_before_retrain/
+models/crop_model_shc_experimental.pkl
+models/crop_model_xgboost_demo.pkl
+models/soil_cnn_model.h5

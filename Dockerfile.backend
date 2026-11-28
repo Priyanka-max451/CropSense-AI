@@ -1,0 +1,55 @@
+# CropSense AI — production backend image (FastAPI + TensorFlow soil CNN + Random Forest + RAG chatbot)
+#
+#   docker build -f Dockerfile.backend -t cropsense-backend .
+#   docker run -p 8000:8000 -v cropsense-data:/app/data-runtime --env-file backend/.env cropsense-backend
+#
+# Memory: plan for >= 3 GB RAM (TensorFlow + PyTorch/sentence-transformers are loaded in one process).
+FROM python:3.11-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    TF_CPP_MIN_LOG_LEVEL=2 \
+    HF_HOME=/app/.hf-cache \
+    ENVIRONMENT=production \
+    CROPSENSE_DB_PATH=/app/data-runtime/cropsense.db \
+    CROPSENSE_LEGACY_HISTORY=/app/data-runtime/predictions_history.json \
+    SOILGRIDS_CACHE_PATH=/app/data-runtime/soilgrids_cache.json
+
+WORKDIR /app
+
+# libgl/glib are needed by OpenCV; curl for the health check.
+RUN apt-get update && apt-get install -y --no-install-recommends libglib2.0-0 curl \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements.txt .
+RUN pip install --upgrade pip "setuptools>=84.1.0" \
+ && pip install torch --index-url https://download.pytorch.org/whl/cpu \
+ && pip install -r requirements.txt \
+ && pip freeze > /app/requirements.lock
+
+# Only what the server needs at runtime (see .dockerignore).
+COPY backend ./backend
+COPY cnn/__init__.py cnn/predict_soil.py ./cnn/
+COPY models/crop_model.pkl models/crop_model.meta.json models/soil_cnn_model.keras models/soil_classes.json models/soil_cnn_metrics.json ./models/
+COPY datasets/Crop_recommendation_clean.csv ./datasets/
+COPY data/karnataka_main_places_npk_project_ready_v1.csv ./data/
+
+# Pre-download the embedding model and build the chatbot index so the container starts offline-ready.
+RUN python -c "from backend.rag import ingest; ingest.build_index(force=True)" \
+ && useradd --create-home --uid 10001 cropsense \
+ && mkdir -p /app/data-runtime \
+ && chown -R cropsense:cropsense /app/data-runtime /app/backend/rag /app/.hf-cache
+
+# Audit the installed environment for known vulnerabilities; the build fails if any are found.
+# Skip only deliberately (after assessing an unfixable CVE): --build-arg PIP_AUDIT=0
+ARG PIP_AUDIT=1
+RUN if [ "$PIP_AUDIT" = "1" ]; then pip install pip-audit && pip-audit --progress-spinner off; fi
+
+USER cropsense
+EXPOSE 8000
+HEALTHCHECK --interval=30s --timeout=10s --start-period=120s --retries=3 \
+  CMD curl -fsS http://127.0.0.1:8000/health || exit 1
+
+# One worker per container: the models use ~2 GB; scale with more containers, not workers.
+CMD ["uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--proxy-headers", "--timeout-keep-alive", "30"]

@@ -1,0 +1,175 @@
+{
+  "english_keys": 495,
+  "languages": {
+    "bn": {
+      "translated": 356,
+      "missing": 139,
+      "identical_to_english": 1,
+      "coverage_pct": 71.9,
+      "missing_groups": [
+        "stats",
+        "how",
+        "option",
+        "err",
+        "ana",
+        "res",
+        "cmp",
+        "hist",
+        "rep"
+      ]
+    },
+    "gu": {
+      "translated": 356,
+      "missing": 139,
+      "identical_to_english": 1,
+      "coverage_pct": 71.9,
+      "missing_groups": [
+        "stats",
+        "how",
+        "option",
+        "err",
+        "ana",
+        "res",
+        "cmp",
+        "hist",
+        "rep"
+      ]
+    },
+    "hi": {
+      "translated": 367,
+      "missing": 128,
+      "identical_to_english": 1,
+      "coverage_pct": 74.1,
+      "missing_groups": [
+        "stats",
+        "how",
+        "option",
+        "err",
+        "ana",
+        "res",
+        "cmp",
+        "hist",
+        "rep"
+      ]
+    },
+    "kn": {
+      "translated": 367,
+      "missing": 128,
+      "identical_to_english": 1,
+      "coverage_pct": 74.1,
+      "missing_groups": [
+        "stats",
+        "how",
+        "option",
+        "err",
+        "ana",
+        "res",
+        "cmp",
+        "hist",
+        "rep"
+      ]
+    },
+    "ml": {
+      "translated": 356,
+      "missing": 139,
+      "identical_to_english": 1,
+      "coverage_pct": 71.9,
+      "missing_groups": [
+        "stats",
+        "how",
+        "option",
+        "err",
+        "ana",
+        "res",
+        "cmp",
+        "hist",
+        "rep"
+      ]
+    },
+    "mr": {
+      "translated": 356,
+      "missing": 139,
+      "identical_to_english": 1,
+      "coverage_pct": 71.9,
+      "missing_groups": [
+        "stats",
+        "how",
+        "option",
+        "err",
+        "ana",
+        "res",
+        "cmp",
+        "hist",
+        "rep"
+      ]
+    },
+    "or": {
+      "translated": 356,
+      "missing": 139,
+      "identical_to_english": 1,
+      "coverage_pct": 71.9,
+      "missing_groups": [
+        "stats",
+        "how",
+        "option",
+        "err",
+        "ana",
+        "res",
+        "cmp",
+        "hist",
+        "rep"
+      ]
+    },
+    "pa": {
+      "translated": 356,
+      "missing": 139,
+      "identical_to_english": 1,
+      "coverage_pct": 71.9,
+      "missing_groups": [
+        "stats",
+        "how",
+        "option",
+        "err",
+        "ana",
+        "res",
+        "cmp",
+        "hist",
+        "rep"
+      ]
+    },
+    "ta": {
+      "translated": 356,
+      "missing": 139,
+      "identical_to_english": 1,
+      "coverage_pct": 71.9,
+      "missing_groups": [
+        "stats",
+        "how",
+        "option",
+        "err",
+        "ana",
+        "res",
+        "cmp",
+        "hist",
+        "rep"
+      ]
+    },
+    "te": {
+      "translated": 356,
+      "missing": 139,
+      "identical_to_english": 1,
+      "coverage_pct": 71.9,
+      "missing_groups": [
+        "stats",
+        "how",
+        "option",
+        "err",
+        "ana",
+        "res",
+        "cmp",
+        "hist",
+        "rep"
+      ]
+    }
+  }
+}

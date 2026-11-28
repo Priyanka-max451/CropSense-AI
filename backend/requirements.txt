@@ -1,0 +1,2 @@
+# Kept for backwards compatibility: the single source of truth is the root requirements.txt
+-r ../requirements.txt

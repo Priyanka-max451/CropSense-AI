@@ -1,0 +1,173 @@
+{
+  "app": "http://localhost:3000",
+  "passed": 33,
+  "total": 33,
+  "results": [
+    {
+      "check": "landing page renders",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "non-soil image rejected with message",
+      "passed": true,
+      "detail": "Image too blurry. Please upload a clear image of soil."
+    },
+    {
+      "check": "prediction completes",
+      "passed": true,
+      "detail": "12.8s"
+    },
+    {
+      "check": "results show soil type",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "results show data sources",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "results show rainfall definition",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "results show NPK units",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "results show disclaimer",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "no 'profit' claims shown",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "three crop cards",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "PDF report window opens",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "report contains 'Data sources'",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "report contains 'Agronomic disclaimer'",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "report contains 'kg/ha'",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "report contains 'Crop comparison'",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "comparison shows soil suitability & limitations",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "comparison labels missing yield",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "history lists the new prediction",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "history details expand",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "blocked: ranking withheld message",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "blocked: no crop cards until requested",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "blocked: compare disabled",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "blocked: unvalidated output on request",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "blocked: cards labelled unvalidated, no 'Top Pick'",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "input table shows user soil test as source",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "landing nav buttons work without errors",
+      "passed": true,
+      "detail": "2 buttons"
+    },
+    {
+      "check": "language switch to Hindi",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "geolocation denied shows message",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "place-name search finds coordinates (live Nominatim)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "invalid file type rejected in browser",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "tablet landing has no horizontal overflow",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "check": "mobile landing has no horizontal overflow",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "check": "no browser console errors",
+      "passed": true,
+      "detail": ""
+    }
+  ],
+  "console_errors": []
+}
