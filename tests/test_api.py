@@ -68,6 +68,7 @@ def test_health_is_ok_when_models_and_history_are_ready(client, monkeypatch):
 def test_cors_allows_frontend_origin_only(client):
     ok = client.options("/health", headers={"Origin": "http://localhost:3000", "Access-Control-Request-Method": "GET"})
     assert ok.headers.get("access-control-allow-origin") == "http://localhost:3000"
+    assert ok.headers.get("access-control-allow-credentials") == "true"
     bad = client.options("/health", headers={"Origin": "http://evil.example", "Access-Control-Request-Method": "GET"})
     assert bad.headers.get("access-control-allow-origin") is None
 
@@ -199,6 +200,63 @@ def test_history_endpoints(client, mock_env, tmp_history, accepted_soil_image):
     assert client.get(f"/history/{pid}").status_code == 404
     _post(client, accepted_soil_image[0])
     assert client.delete("/history?confirm=true").json()["deleted"] == 1
+
+
+def test_production_history_requires_admin_session(client, monkeypatch):
+    from backend import main
+
+    monkeypatch.setattr(main, "ENVIRONMENT", "production")
+    monkeypatch.setattr(main, "ADMIN_PASSWORD", "a-strong-admin-password")
+    monkeypatch.setattr(main, "SESSION_SECRET", "s" * 48)
+    with TestClient(main.app, base_url="https://testserver") as secure_client:
+        origin = "http://localhost:3000"
+        assert secure_client.get("/auth/session").json() == {"required": True, "authenticated": False}
+        assert secure_client.get("/history").status_code == 401
+        assert secure_client.get("/history/stats").status_code == 401
+        assert secure_client.get("/history/soil-types").status_code == 401
+        assert secure_client.get("/history/not-a-record").status_code == 401
+        assert secure_client.delete("/history/not-a-record").status_code == 401
+        assert secure_client.delete("/history?confirm=true").status_code == 401
+
+        invalid = secure_client.post("/auth/login", json={"password": "wrong"}, headers={"Origin": origin})
+        assert invalid.status_code == 401
+        login = secure_client.post(
+            "/auth/login", json={"password": "a-strong-admin-password"}, headers={"Origin": origin}
+        )
+        assert login.status_code == 200 and login.json()["authenticated"] is True
+        assert login.headers["access-control-allow-origin"] == origin
+        assert login.headers["access-control-allow-credentials"] == "true"
+        cookie = login.headers["set-cookie"].lower()
+        assert "httponly" in cookie and "secure" in cookie and "samesite=none" in cookie
+        assert secure_client.get("/auth/session").json()["authenticated"] is True
+        assert secure_client.get("/history", headers={"Origin": origin}).status_code == 200
+        assert secure_client.get("/history/stats").status_code == 200
+        assert secure_client.delete("/history?confirm=true").status_code == 200
+
+        assert secure_client.post("/auth/logout").status_code == 200
+        assert secure_client.get("/history").status_code == 401
+
+
+def test_production_requires_configured_admin_secrets(monkeypatch):
+    from backend import main
+
+    monkeypatch.setattr(main, "ENVIRONMENT", "production")
+    monkeypatch.setattr(main, "ADMIN_PASSWORD", "")
+    monkeypatch.setattr(main, "SESSION_SECRET", "")
+    with pytest.raises(RuntimeError, match="CROPSENSE_ADMIN_PASSWORD"):
+        with TestClient(main.app):
+            pass
+
+
+def test_admin_login_is_rate_limited(client, monkeypatch):
+    from backend import main
+
+    monkeypatch.setattr(main, "ENVIRONMENT", "development")
+    monkeypatch.setattr(main, "ADMIN_PASSWORD", "a-strong-admin-password")
+    monkeypatch.setattr(main, "SESSION_SECRET", "s" * 48)
+    monkeypatch.setattr(main, "RATE_LIMITS", {"/auth/login": 2})
+    responses = [client.post("/auth/login", json={"password": "wrong"}) for _ in range(3)]
+    assert [response.status_code for response in responses] == [401, 401, 429]
 
 
 def test_blocked_when_inputs_far_outside_training(client, mock_env, tmp_history, accepted_soil_image):

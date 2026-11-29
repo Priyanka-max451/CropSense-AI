@@ -214,7 +214,7 @@ Captured by the end-to-end test (`docs/assets/screenshots/`):
 
 ## Deployment
 
-The static frontend is deployed on Vercel. **The backend is not deployed or verified at a public health URL. Public backend deployment is currently blocked because prediction history has no user isolation or authentication; do not expose real user locations until that is addressed.** The backend needs at least 4 GB RAM and a persistent volume; serverless platforms are unsuitable. The repository includes [`render.yaml`](render.yaml) for a Docker-based Render Blueprint. See:
+The static frontend is deployed on Vercel. **The backend is not deployed or verified at a public health URL.** Production history access now requires a single-admin login configured with backend-only secrets. Prediction records remain in one shared administrator history; there are no separate farmer accounts or per-user history. The backend still needs a verified Docker runtime and a Render service before the frontend can be connected. It needs at least 4 GB RAM and a persistent volume; serverless platforms are unsuitable. The repository includes [`render.yaml`](render.yaml) for a Docker-based Render Blueprint. See:
 
 - [docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md): Render setup from GitHub, backend health verification, Vercel API URL configuration, Docker Compose, rollback
 - [docs/PRODUCTION_ARCHITECTURE.md](docs/PRODUCTION_ARCHITECTURE.md)
@@ -245,7 +245,7 @@ The main ones (full list: [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md)
 - Live mandi prices (Agmarknet) with dates; verified yield statistics.
 - Long-term rainfall normals in addition to the 30-day window.
 - Native-speaker translations for the newer interface text (coverage: 72–74%, see `docs/i18n_coverage.json`).
-- User accounts and authentication; PostgreSQL for multi-instance deployments.
+- Per-user accounts/history and PostgreSQL for multi-instance deployments.
 - Keep the dependency audit clean; the former Create React App toolchain has been replaced with Vite after its unsupported build chain produced npm audit findings.
 
 ## Project structure

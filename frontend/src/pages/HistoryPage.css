@@ -309,3 +309,26 @@
 .status-caution { color: #fbbf24; background: rgba(251,191,36,0.12); }
 .status-qualified { color: #fb923c; background: rgba(251,146,60,0.12); }
 .status-blocked { color: #f87171; background: rgba(248,113,113,0.12); }
+.history-login {
+  display: grid;
+  gap: 12px;
+  max-width: 420px;
+  margin: 48px auto;
+  padding: 24px;
+  background: rgba(30, 30, 30, 0.8);
+  border: 1px solid #333;
+  border-radius: 12px;
+}
+.history-login h1, .history-login p { margin: 0; }
+.history-login h1 { color: #4ade80; font-size: 1.6rem; }
+.history-login label { color: #aaa; }
+.history-login input {
+  padding: 12px;
+  background: rgba(30, 30, 30, 0.8);
+  border: 1px solid #555;
+  border-radius: 8px;
+  color: #e0e0e0;
+  font-size: 1rem;
+}
+.history-login .hp-btn { justify-content: center; }
+.hp-btn:disabled { cursor: wait; opacity: 0.65; }

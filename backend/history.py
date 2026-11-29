@@ -15,8 +15,9 @@ are imported unchanged (IDs kept). The JSON file is then renamed to
 predictions_history.migrated-<timestamp>.json — never deleted. A corrupted legacy file is
 renamed to .corrupt-<timestamp>.json and skipped; malformed records are skipped and counted.
 
-Privacy: records contain coordinates. There is no authentication; history is shared by
-everyone using the same server (documented limitation).
+Privacy: records contain coordinates. In non-development environments the API
+requires the configured single-administrator session for history access. Records
+remain in one shared administrator history; this is not per-user storage.
 """
 import json
 import logging

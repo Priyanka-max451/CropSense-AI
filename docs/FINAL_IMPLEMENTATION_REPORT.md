@@ -150,7 +150,7 @@ These are summarised here; see [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) for 
 5. **The soil CNN has not been validated on field phone photos.** Alluvial and yellow have few photos. The non-soil filter is rule-based.
 6. **No yield source.** The bundled MSP values need periodic updating.
 7. **New interface text is English-only** in the other 10 languages until translated.
-8. **History uses a JSON file with no authentication**: suitable for single-user demos.
+8. **History is a shared SQLite store protected by a single-administrator session outside development**; users do not have separate accounts or per-user history.
 9. **The landing-page background image shows a stock-photo watermark ("vecteezy").** Replace it with a licensed image.
 10. **The soil photo dataset is CC BY-NC 4.0**: the project must stay non-commercial and keep the citation.
 11. **`docs/VIVA_DEMO_NOTES.md` and other older reports describe the previous version.** They carry a banner, but the viva notes should be rewritten before presenting.

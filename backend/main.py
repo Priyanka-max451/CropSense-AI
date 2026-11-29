@@ -8,8 +8,11 @@ Error responses always have the shape
     {"success": false, "code": "<machine_code>", "message": "<human text>", "detail": ...}
 """
 import asyncio
+import hashlib
+import hmac
 import logging
 import os
+import secrets
 import sys
 import threading
 import time
@@ -31,11 +34,11 @@ logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"),
                     format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("cropsense.api")
 
-from fastapi import FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile  # noqa: E402
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile  # noqa: E402
 from fastapi.exceptions import RequestValidationError  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from fastapi.responses import JSONResponse  # noqa: E402
-from pydantic import BaseModel, ConfigDict  # noqa: E402
+from pydantic import BaseModel, ConfigDict, Field  # noqa: E402
 
 from backend import environment, history  # noqa: E402
 from backend.predict_api import MissingInputs, crop_model_status, predict_crop, _load_ml_model  # noqa: E402
@@ -55,11 +58,17 @@ TRUST_PROXY = os.getenv("TRUST_PROXY", "false").lower() == "true"     # honour X
 RATE_LIMITS = {                                                        # requests per client per minute; 0 = off
     "/predict": int(os.getenv("RATE_LIMIT_PREDICT_PER_MIN", "10")),
     "/chat": int(os.getenv("RATE_LIMIT_CHAT_PER_MIN", "30")),
+    "/auth/login": int(os.getenv("RATE_LIMIT_LOGIN_PER_MIN", "5")),
 }
+ADMIN_PASSWORD = os.getenv("CROPSENSE_ADMIN_PASSWORD", "")
+SESSION_SECRET = os.getenv("CROPSENSE_SESSION_SECRET", "")
+SESSION_COOKIE = "cropsense_session"
+SESSION_TTL_SECONDS = 12 * 60 * 60
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    _validate_auth_config()
     # Load both models in the background so the first request is fast and failures show in /health.
     async def _warm():
         for name, fn in (("crop model", _load_ml_model), ("soil CNN", _load_soil)):
@@ -71,6 +80,41 @@ async def lifespan(_app: FastAPI):
     task = asyncio.create_task(_warm())
     yield
     task.cancel()
+
+
+def _validate_auth_config():
+    if ENVIRONMENT != "development" or ADMIN_PASSWORD or SESSION_SECRET:
+        if len(ADMIN_PASSWORD) < 16:
+            raise RuntimeError("CROPSENSE_ADMIN_PASSWORD must contain at least 16 characters outside development.")
+        if len(SESSION_SECRET) < 32:
+            raise RuntimeError("CROPSENSE_SESSION_SECRET must contain at least 32 characters outside development.")
+
+
+def _session_signature(payload: str) -> str:
+    key = hmac.new(SESSION_SECRET.encode(), ADMIN_PASSWORD.encode(), hashlib.sha256).digest()
+    return hmac.new(key, payload.encode(), hashlib.sha256).hexdigest()
+
+
+def _valid_session(request: Request) -> bool:
+    token = request.cookies.get(SESSION_COOKIE, "")
+    try:
+        issued_at, nonce, signature = token.split(".", 2)
+        issued = int(issued_at)
+    except (ValueError, TypeError):
+        return False
+    now = int(time.time())
+    if issued > now or now - issued > SESSION_TTL_SECONDS:
+        return False
+    payload = f"{issued_at}.{nonce}"
+    return hmac.compare_digest(signature, _session_signature(payload))
+
+
+def _require_history_auth(request: Request):
+    if ENVIRONMENT != "development" and not _valid_session(request):
+        raise HTTPException(
+            status_code=401,
+            detail={"code": "authentication_required", "message": "Sign in to access prediction history."},
+        )
 
 
 app = FastAPI(
@@ -125,7 +169,7 @@ async def _rate_limit_and_headers(request: Request, call_next):
     response.headers.setdefault("Cache-Control", "no-store")
     return response
 
-app.add_middleware(CORSMiddleware, allow_origins=CORS_ORIGINS, allow_credentials=False,
+app.add_middleware(CORSMiddleware, allow_origins=CORS_ORIGINS, allow_credentials=True,
                    allow_methods=["GET", "POST", "DELETE"], allow_headers=["*"])
 app.include_router(chat_router)   # Krishi Mitra chatbot: /chat, /chat/location, /chat/tts, ...
 
@@ -202,6 +246,10 @@ class PredictionResponse(BaseModel):
     disclaimer: str
 
 
+class AdminLoginRequest(BaseModel):
+    password: str = Field(min_length=1, max_length=256)
+
+
 _MAGIC = {b"\xff\xd8\xff": "image/jpeg", b"\x89PNG\r\n\x1a\n": "image/png"}
 
 
@@ -264,7 +312,55 @@ async def predict(
 
 
 # ── History ───────────────────────────────────────────────────────────────────
-@app.get("/history")
+@app.post("/auth/login")
+def admin_login(payload: AdminLoginRequest, response: Response):
+    if not ADMIN_PASSWORD or not SESSION_SECRET:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "authentication_not_configured", "message": "Admin login is not configured."},
+        )
+    _validate_auth_config()
+    if not hmac.compare_digest(payload.password.encode(), ADMIN_PASSWORD.encode()):
+        raise HTTPException(
+            status_code=401,
+            detail={"code": "invalid_credentials", "message": "The password is incorrect."},
+        )
+    issued_at = str(int(time.time()))
+    session_payload = f"{issued_at}.{secrets.token_urlsafe(16)}"
+    token = f"{session_payload}.{_session_signature(session_payload)}"
+    secure_cookie = ENVIRONMENT != "development"
+    response.set_cookie(
+        SESSION_COOKIE,
+        token,
+        max_age=SESSION_TTL_SECONDS,
+        httponly=True,
+        secure=secure_cookie,
+        samesite="none" if secure_cookie else "lax",
+        path="/",
+    )
+    return {"authenticated": True}
+
+
+@app.post("/auth/logout")
+def admin_logout(response: Response):
+    secure_cookie = ENVIRONMENT != "development"
+    response.delete_cookie(
+        SESSION_COOKIE,
+        httponly=True,
+        secure=secure_cookie,
+        samesite="none" if secure_cookie else "lax",
+        path="/",
+    )
+    return {"authenticated": False}
+
+
+@app.get("/auth/session")
+def admin_session(request: Request):
+    required = ENVIRONMENT != "development"
+    return {"required": required, "authenticated": _valid_session(request) if required else False}
+
+
+@app.get("/history", dependencies=[Depends(_require_history_auth)])
 def get_prediction_history(limit: int = Query(50, ge=1, le=1000), soil_type: Optional[str] = None,
                            search: Optional[str] = Query(None, max_length=200), crop: Optional[str] = None,
                            sort: str = Query("date_desc", pattern="^(date_desc|date_asc|crop)$")):
@@ -272,17 +368,17 @@ def get_prediction_history(limit: int = Query(50, ge=1, le=1000), soil_type: Opt
                                            crop=crop, sort=sort)}
 
 
-@app.get("/history/stats")
+@app.get("/history/stats", dependencies=[Depends(_require_history_auth)])
 def get_history_stats():
     return history.get_stats()
 
 
-@app.get("/history/soil-types")
+@app.get("/history/soil-types", dependencies=[Depends(_require_history_auth)])
 def get_soil_types_endpoint():
     return {"soil_types": history.get_soil_types()}
 
 
-@app.get("/history/{prediction_id}")
+@app.get("/history/{prediction_id}", dependencies=[Depends(_require_history_auth)])
 def get_prediction(prediction_id: str):
     p = history.get_prediction_by_id(prediction_id)
     if not p:
@@ -290,14 +386,14 @@ def get_prediction(prediction_id: str):
     return p
 
 
-@app.delete("/history/{prediction_id}")
+@app.delete("/history/{prediction_id}", dependencies=[Depends(_require_history_auth)])
 def delete_prediction_endpoint(prediction_id: str):
     if history.delete_prediction(prediction_id):
         return {"success": True, "message": "Prediction deleted successfully"}
     raise HTTPException(status_code=404, detail="Prediction not found")
 
 
-@app.delete("/history")
+@app.delete("/history", dependencies=[Depends(_require_history_auth)])
 def clear_history_endpoint(confirm: bool = Query(False, description="Must be true to clear all history")):
     if not confirm:
         raise HTTPException(status_code=400, detail="Pass confirm=true to delete all prediction history.")

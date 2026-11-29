@@ -2,12 +2,13 @@ import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { motion } from 'framer-motion';
 import './HistoryPage.css';
-import { ArrowLeft, ChevronDown, ChevronUp, FileText, Trash2 } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronUp, FileText, LogOut, Trash2 } from 'lucide-react';
 import { useI18n } from '../i18n/LanguageContext';
 import { apiUrl, requireApiBackend } from '../api';
 import { downloadPDF } from '../reportUtils';
 
 const num = (v, d = 1) => (typeof v === 'number' && isFinite(v) ? v.toFixed(d) : null);
+const historyApi = axios.create({ withCredentials: true });
 
 const HistoryPage = ({ onBack }) => {
   const i18n = useI18n();
@@ -15,6 +16,12 @@ const HistoryPage = ({ onBack }) => {
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [authRequired, setAuthRequired] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [needsLogin, setNeedsLogin] = useState(false);
+  const [loginPassword, setLoginPassword] = useState('');
+  const [loginError, setLoginError] = useState('');
+  const [loginSubmitting, setLoginSubmitting] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [soilTypeFilter, setSoilTypeFilter] = useState('');
   const [cropFilter, setCropFilter] = useState('');
@@ -23,26 +30,74 @@ const HistoryPage = ({ onBack }) => {
   const [stats, setStats] = useState(null);
   const [open, setOpen] = useState({});
 
+  const requireLogin = useCallback(() => {
+    setHistory([]);
+    setStats(null);
+    setIsAuthenticated(false);
+    setNeedsLogin(true);
+  }, []);
+
   const fetchAll = useCallback(async () => {
     setError(null);
     try {
       requireApiBackend();
+      const session = await historyApi.get(apiUrl('/auth/session'));
+      setAuthRequired(Boolean(session.data?.required));
+      setIsAuthenticated(Boolean(session.data?.authenticated));
+      if (session.data?.required && !session.data?.authenticated) {
+        setNeedsLogin(true);
+        return false;
+      }
       const [h, s, st] = await Promise.all([
-        axios.get(apiUrl('/history'), { params: { limit: 500, sort } }),
-        axios.get(apiUrl('/history/soil-types')).catch(() => ({ data: { soil_types: [] } })),
-        axios.get(apiUrl('/history/stats')).catch(() => ({ data: null })),
+        historyApi.get(apiUrl('/history'), { params: { limit: 500, sort } }),
+        historyApi.get(apiUrl('/history/soil-types')).catch(() => ({ data: { soil_types: [] } })),
+        historyApi.get(apiUrl('/history/stats')).catch(() => ({ data: null })),
       ]);
       setHistory(Array.isArray(h.data?.history) ? h.data.history : []);
       setSoilTypes(s.data?.soil_types || []);
       setStats(st.data);
+      setNeedsLogin(false);
+      return true;
     } catch (err) {
-      setError(!err.response ? 'history.noConnect' : err.response.status >= 500 ? 'history.serverError' : 'history.loadFailed');
+      if (err.response?.status === 401) {
+        requireLogin();
+        setError(null);
+      } else {
+        setError(!err.response ? 'history.noConnect' : err.response.status >= 500 ? 'history.serverError' : 'history.loadFailed');
+      }
+      return false;
     } finally {
       setLoading(false);
     }
-  }, [sort]);
+  }, [sort, requireLogin]);
 
   useEffect(() => { fetchAll(); }, [fetchAll]);
+
+  const login = async event => {
+    event.preventDefault();
+    setLoginSubmitting(true);
+    setLoginError('');
+    try {
+      await historyApi.post(apiUrl('/auth/login'), { password: loginPassword });
+      setLoginPassword('');
+      setLoading(true);
+      const loaded = await fetchAll();
+      if (!loaded) setLoginError(t('history.loginUnavailable'));
+    } catch (err) {
+      setLoginError(err.response?.status === 401 ? t('history.loginFailed') : t('history.loginUnavailable'));
+    } finally {
+      setLoginSubmitting(false);
+    }
+  };
+
+  const logout = async () => {
+    try {
+      await historyApi.post(apiUrl('/auth/logout'));
+      requireLogin();
+    } catch {
+      window.alert(t('history.logoutFailed'));
+    }
+  };
 
   const filtered = history.filter(item => {
     if (searchTerm && !String(item.location || '').toLowerCase().includes(searchTerm.toLowerCase())) return false;
@@ -54,10 +109,11 @@ const HistoryPage = ({ onBack }) => {
   const deletePrediction = async id => {
     if (!window.confirm(t('history.confirmDelete'))) return;
     try {
-      await axios.delete(apiUrl(`/history/${encodeURIComponent(id)}`));
+      await historyApi.delete(apiUrl(`/history/${encodeURIComponent(id)}`));
       setHistory(h => h.filter(item => item.id !== id));
       fetchAll();
-    } catch {
+    } catch (err) {
+      if (err.response?.status === 401) requireLogin();
       alert(t('history.deleteFailed'));
     }
   };
@@ -65,9 +121,10 @@ const HistoryPage = ({ onBack }) => {
   const clearAll = async () => {
     if (!window.confirm(t('hist.confirmClear'))) return;
     try {
-      await axios.delete(apiUrl('/history'), { params: { confirm: true } });
+      await historyApi.delete(apiUrl('/history'), { params: { confirm: true } });
       fetchAll();
-    } catch {
+    } catch (err) {
+      if (err.response?.status === 401) requireLogin();
       alert(t('history.deleteFailed'));
     }
   };
@@ -78,6 +135,31 @@ const HistoryPage = ({ onBack }) => {
         <div className="history-list" aria-busy="true">
           {[0, 1, 2].map(i => <div key={i} className="history-card skeleton" style={{ height: 140 }} />)}
         </div>
+      </div>
+    );
+  }
+
+  if (needsLogin) {
+    return (
+      <div className="history-page">
+        <button type="button" className="hp-btn" onClick={onBack}><ArrowLeft size={16} /> {t('common.back')}</button>
+        <form className="history-login" onSubmit={login}>
+          <h1>{t('history.loginTitle')}</h1>
+          <p>{t('history.loginDescription')}</p>
+          <label htmlFor="history-admin-password">{t('history.password')}</label>
+          <input
+            id="history-admin-password"
+            type="password"
+            autoComplete="current-password"
+            required
+            value={loginPassword}
+            onChange={event => setLoginPassword(event.target.value)}
+          />
+          {loginError && <div className="error" role="alert">{loginError}</div>}
+          <button type="submit" className="hp-btn" disabled={loginSubmitting}>
+            {loginSubmitting ? t('history.loading') : t('history.login')}
+          </button>
+        </form>
       </div>
     );
   }
@@ -100,6 +182,9 @@ const HistoryPage = ({ onBack }) => {
         <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
           <button type="button" className="hp-btn" onClick={onBack}><ArrowLeft size={16} /> {t('common.back')}</button>
           <h1>{t('history.title')}</h1>
+          {authRequired && isAuthenticated && (
+            <button type="button" className="hp-btn" onClick={logout}><LogOut size={15} /> {t('history.logout')}</button>
+          )}
         </div>
         {stats && (
           <div className="stats">

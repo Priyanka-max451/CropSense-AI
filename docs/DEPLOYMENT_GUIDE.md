@@ -119,7 +119,7 @@ Then in a browser:
 
 The repository includes [`render.yaml`](../render.yaml), a Blueprint for the Docker backend. It uses the repository root as the build context, `Dockerfile.backend` as the Dockerfile, and the Dockerfile's Uvicorn command as the start command. Render supplies `PORT`; the container now binds to that port (defaulting to 8000 for local Docker). Runtime Python dependencies are installed from the root `requirements.txt` inside the image. No separate Render build or start command is needed.
 
-**Production security gate:** do not create or expose this public web service for real users until prediction history has authentication and per-user authorization. The current `/history` endpoints share records across all callers, and unauthenticated callers can list, read, and delete them. CORS is not an authorization boundary. The manifest is deployment preparation only; it does not make the current history API private.
+**History protection:** outside development, all `/history` routes require a single-administrator login. The login uses a `Secure`, `HttpOnly`, signed cookie, and the backend refuses to start without `CROPSENSE_ADMIN_PASSWORD` (16+ characters) and `CROPSENSE_SESSION_SECRET` (32+ characters). Set both as Render secrets; never put them in Vercel variables. The public `/predict` workflow remains available, and its records go into one shared administrator history. This does not provide individual farmer accounts or per-user history.
 
 | Render setting | Configuration |
 |---|---|
@@ -131,13 +131,15 @@ The repository includes [`render.yaml`](../render.yaml), a Blueprint for the Doc
 | Start command | Dockerfile `CMD`: Uvicorn `backend.main:app`, binding to Render's `PORT` |
 | Python dependencies | Python 3.11 image; root `requirements.txt` (CPU PyTorch installed first) |
 | Health / persistence | `/health`; disk mounted at `/app/data-runtime` |
+| History access | `CROPSENSE_ADMIN_PASSWORD` and `CROPSENSE_SESSION_SECRET` entered as dashboard secrets |
 
 The service is configured with a 2 CPU / 4 GB memory plan and a 1 GB persistent disk mounted at `/app/data-runtime`. This is intentional: model initialization and SQLite persistence are not suitable for a small free instance or an ephemeral filesystem. Confirm current Render plan and disk pricing before creating the service.
 
 1. Push the repository, including `render.yaml` and `Dockerfile.backend`, to the `main` branch on GitHub.
 2. In Render, choose **New → Blueprint**, connect the GitHub account if prompted, and select `Priyanka-max451/CropSense-AI`. Review the detected `cropsense-api` service and apply the Blueprint.
-3. Wait for the Docker build and deploy to finish. Check the service logs for model-loading errors. The health path is `/health`; it returns `503` until both models and the history store are ready, then returns `200` with `"status": "ok"`, both model `loaded` values as `true`, and `history_store.ok` as `true`. Render keeps probing while the models warm up and only routes traffic after health checks pass.
-4. Copy the service's exact URL from Render and verify it directly:
+3. In the service's **Environment** settings, enter two independent secrets. Generate each with `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Use one as `CROPSENSE_ADMIN_PASSWORD` and the other as `CROPSENSE_SESSION_SECRET`. Save and redeploy; the app deliberately fails startup if either is missing or too short.
+4. Wait for the Docker build and deploy to finish. Check the service logs for model-loading errors. The health path is `/health`; it returns `503` until both models and the history store are ready, then returns `200` with `"status": "ok"`, both model `loaded` values as `true`, and `history_store.ok` as `true`. Render keeps probing while the models warm up and only routes traffic after health checks pass.
+5. Copy the service's exact URL from Render and verify it directly:
 
    ```powershell
    $BackendOrigin = Read-Host "Paste the exact HTTPS URL shown by Render"
@@ -150,7 +152,8 @@ The service is configured with a 2 CPU / 4 GB memory plan and a 1 GB persistent 
    ```
 
    Do not configure the frontend until this returns a healthy JSON response from the deployed service. A `404`, `5xx`, `"degraded"` status, or unloaded model is a failed deployment to investigate in Render logs.
-5. In Vercel, open the frontend project’s **Settings → Environment Variables** and set `VITE_API_URL` to the verified backend origin only, without a trailing path. Apply it to Production and redeploy the frontend.
-6. Confirm the Vercel frontend origin is present in Render's `CORS_ORIGINS` (the Blueprint currently allows `https://frontend-lemon-iota-jmxx3bzc15.vercel.app`). If the production Vercel domain changes, update the value in `render.yaml`, sync the Blueprint, and redeploy.
+6. In Vercel, open the frontend project's **Settings → Environment Variables** and set `VITE_API_URL` to the verified backend origin only, without a trailing path. Apply it to Production and redeploy the frontend.
+7. Confirm the Vercel frontend origin is present in Render's `CORS_ORIGINS` (the Blueprint currently allows `https://frontend-lemon-iota-jmxx3bzc15.vercel.app`). If the production Vercel domain changes, update the value in `render.yaml`, sync the Blueprint, and redeploy.
+8. In a browser, sign in from the deployed frontend, verify history loads and can be managed, then sign out and verify history requests are denied. Vercel and Render are different sites; the session uses `SameSite=None; Secure`. If the browser blocks third-party cookies, use a same-site custom domain/reverse proxy and retest before exposing history.
 
 The Blueprint does not define optional provider secrets. Add `OPENWEATHER_API_KEY`, `GEMINI_API_KEY`, or `ANTHROPIC_API_KEY` through the Render service's Environment settings only if you use those integrations. Open-Meteo and SoilGrids do not require keys. Never commit secrets to the manifest.

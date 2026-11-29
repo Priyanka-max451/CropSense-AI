@@ -1,16 +1,18 @@
 # Environment Variables
 
-The backend reads `backend/.env` (development) or the platform's environment / `backend/.env.production` (production). Templates are in `.env.example` (development) and `.env.production.example`. **Never commit real `.env` files**; `.gitignore` excludes them. No variable is required for the app to start; missing optional keys only disable the matching feature.
+The backend reads `backend/.env` (development) or the platform's environment / `backend/.env.production` (production). Templates are in `.env.example` (development) and `.env.production.example`. **Never commit real `.env` files**; `.gitignore` excludes them. Integration keys are optional; non-development deployments require the administrator password and session-signing secret.
 
 ## Core server
 
 | Variable | Default | Production recommendation | Purpose |
 |---|---|---|---|
 | `ENVIRONMENT` | `development` | `production` | Production mode hides internal error details, turns API docs off by default and disables auto-reload |
-| `CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | Your public frontend origin(s) | Browser origins allowed to call the API. `*` is rejected at startup. |
+| `CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | Your public frontend origin(s) | Browser origins allowed to call the API with the admin session cookie. `*` is rejected at startup. |
 | `ENABLE_DOCS` | `true` (dev), `false` (prod) | `false` | Serve `/docs`, `/redoc` and `/openapi.json` |
 | `TRUST_PROXY` | `false` | `true` only behind a proxy that sets `X-Forwarded-For` | Use the forwarded client IP for rate limiting |
 | `LOG_LEVEL` | `INFO` | `INFO` | Python logging level |
+| `CROPSENSE_ADMIN_PASSWORD` | unset | Required outside development; at least 16 characters | Single administrator login for prediction history. Store only in the backend secret manager. |
+| `CROPSENSE_SESSION_SECRET` | unset | Required outside development; at least 32 characters | Signs short-lived HttpOnly history-session cookies. Rotate it to invalidate all sessions. |
 
 ## Limits and safety
 
@@ -19,6 +21,7 @@ The backend reads `backend/.env` (development) or the platform's environment / `
 | `MAX_UPLOAD_MB` | `8` | Maximum soil photo size |
 | `RATE_LIMIT_PREDICT_PER_MIN` | `10` | POST `/predict` per client IP per minute (0 = off) |
 | `RATE_LIMIT_CHAT_PER_MIN` | `30` | POST `/chat*` per client IP per minute (0 = off) |
+| `RATE_LIMIT_LOGIN_PER_MIN` | `5` | POST `/auth/login` per client IP per minute (0 = off) |
 | `MAX_CONCURRENT_INFERENCES` | `2` | Simultaneous CNN inferences per process |
 | `NPK_MAX_DISTANCE_KM` | `75` | Farthest Karnataka reference place used for N, P, K |
 | `OOD_MODERATE_RATIO` | `0.25` | Out-of-range distance (in training-range widths) above which a deviation is "severe" |
@@ -66,6 +69,8 @@ The backend reads `backend/.env` (development) or the platform's environment / `
 ## Production checklist
 - [ ] `ENVIRONMENT=production`
 - [ ] `CORS_ORIGINS` = exact frontend origin(s), HTTPS
+- [ ] Set independent `CROPSENSE_ADMIN_PASSWORD` and `CROPSENSE_SESSION_SECRET` secrets (never frontend variables)
+- [ ] Understand that the app has one shared administrator history, not separate farmer accounts or per-user history
 - [ ] `CROPSENSE_DB_PATH` on a persistent volume
 - [ ] `TRUST_PROXY=true` only if behind a proxy or load balancer
 - [ ] `ENABLE_DOCS=false` (or protect `/docs` at the proxy)

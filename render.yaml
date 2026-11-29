@@ -23,3 +23,7 @@ services:
         value: /app/data-runtime/cropsense.db
       - key: CROPSENSE_LEGACY_HISTORY
         value: /app/data-runtime/predictions_history.json
+      - key: CROPSENSE_ADMIN_PASSWORD
+        sync: false
+      - key: CROPSENSE_SESSION_SECRET
+        sync: false

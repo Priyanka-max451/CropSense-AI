@@ -4,7 +4,7 @@ Everything below was **actually run** on 29 Nov 2026 on Windows 11, Python 3.13,
 
 | Suite | Command | Result | Output file |
 |---|---|---|---|
-| Backend unit + API + chatbot | `HF_HUB_OFFLINE=1 .venv\Scripts\python.exe -m pytest -m "not live" -q` | **92 passed**, 0 failed (2 live tests deselected) | current deployment-validation run |
+| Backend unit + API + chatbot | `HF_HUB_OFFLINE=1 .venv\Scripts\python.exe -m pytest -m "not live" -q` | **95 passed**, 0 failed (2 live tests deselected) | current auth-validation run |
 | Live external APIs | `python -m pytest -m live` | **2 passed** | `tests/results/pytest_live_results.xml` |
 | Frontend unit (Vitest) | `cd frontend && npm test` | **6 passed** | console |
 | Frontend production build | `cd frontend && npm run build` | Compiled successfully; one large-chunk advisory | `frontend/dist/` |
@@ -16,7 +16,7 @@ Everything below was **actually run** on 29 Nov 2026 on Windows 11, Python 3.13,
 | Crop model evaluation | `python backend/retrain_and_evaluate.py` | 93.48% holdout accuracy, macro F1 93.29% | `docs/MODEL_BASELINE_RESULTS.md` |
 | RF vs XGBoost comparison | `python backend/compare_models.py` | RF 93.48% / XGB 90.00% (same split) | `backend/model_comparison_results.json` |
 
-## 1. Backend tests: `tests/test_core.py` (31) and `tests/test_api.py` (17)
+## 1. Backend tests: core, API and chatbot suites
 
 External weather and SoilGrids calls are mocked: either the fetch functions are replaced, or `httpx.MockTransport` serves fixed responses. The **real** CNN and Random Forest models are used.
 
@@ -36,12 +36,13 @@ External weather and SoilGrids calls are mocked: either the fetch functions are 
 | Top-3 sorting | Descending order; raw probabilities equal `predict_proba`; fruit exclusion; known rice profile → rice |
 | Explanations / metadata | Factors compared with the crop's training range; soil fit; no invented yield or price; MSP has season and source |
 | Prediction history | Save, filter, sort (date both ways, crop), delete, clear; corrupted file is moved aside, not crashed on; malformed records skipped; filenames stripped of path components |
+| Production history access | Every history endpoint denies anonymous callers; valid admin login permits access; logout revokes the cookie; non-development config rejects missing secrets; login is rate-limited; credentialed CORS allows an explicitly configured origin |
 
 ## 2. Chatbot tests: `tests/test_rag_chatbot.py` (25 + 2 live)
 
 These existed before and are unchanged. They failed earlier only because `sentence-transformers` and FAISS were not installed, and later because of a Pydantic/LangSmith version conflict (`FeedbackConfigSchema`). Both are fixed: the dependencies are installed and `pydantic>=2.10` is pinned in `requirements.txt`.
 
-## 3. Frontend tests: `frontend/src/__tests__/report.test.js` (5)
+## 3. Frontend tests: `frontend/src/__tests__/report.test.js` (6)
 
 - The PDF/print report contains every required section and real values, and shows "Not available" for missing MSP.
 - Data is HTML-escaped (`<script>` in a location name is neutralised).
@@ -91,12 +92,13 @@ Two first-run failures were problems in the test script, not the app, and were f
 
 ## 7. Current deployment-validation status
 
-- The project virtual environment is Python 3.13.9 with scikit-learn 1.9.1, TensorFlow 2.21.0, and CPU PyTorch 2.15.0. Both real models loaded: the Random Forest reports 8 input features and 23 classes; MobileNetV2 reports 7 output classes. A sample feature vector produced a crop class. The full backend test run passed with the cached chatbot embedding model in offline mode.
+- The project virtual environment is Python 3.13.9 with scikit-learn 1.9.1, TensorFlow 2.21.0, and CPU PyTorch 2.15.0. Both real models loaded: the Random Forest reports 8 input features and 23 classes; MobileNetV2 reports 7 output classes. A sample feature vector produced a crop class. The full backend test run passed with the cached chatbot embedding model in offline mode: 95 passed and 2 live tests excluded.
 - A local Uvicorn HTTP run returned `GET /health` HTTP 200 with `"status":"ok"`, both model `loaded` values true, and SQLite `ok:true`. Its SQLite file was placed under the OS temporary directory, not the repository's user-data database.
 - `npm ci` in `frontend/` succeeded; Vitest passed **6/6**, the Vite production build succeeded (with a large-chunk advisory), and npm reported **0 vulnerabilities**.
 - The public Vercel frontend returned HTTP 200. Vercel production has no environment variables configured, so `VITE_API_URL` is unset.
-- No Render service deployment or verified public backend URL is available. The previously supplied candidate timed out when checked; it is not configured in Vercel.
-- Public backend deployment is blocked by shared, unauthenticated prediction history (see [SECURITY_AUDIT_REPORT.md](SECURITY_AUDIT_REPORT.md)). The current source also has not completed a fresh Docker build or container persistence test.
+- History routes now require a single-administrator session outside development; this is one shared admin history, not per-user accounts.
+- Focused history-auth tests cover anonymous denial, admin login/session cookie, authenticated access, logout, and missing non-development secrets. Credentialed CORS behavior was checked against an allowed development origin.
+- No Render service deployment or verified public backend URL is available; no Vercel production `VITE_API_URL` is configured. The current source has not completed a fresh Docker build or container persistence test.
 
 ## How to run everything
 
