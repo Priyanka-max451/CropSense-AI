@@ -1,6 +1,6 @@
 # Deployment Guide
 
-> **Status:** the project has been run and tested **locally** (Windows 11; backend + frontend + browser end-to-end). It has **not been deployed to a public host** as part of this work. The container build status is recorded in [FINAL_IMPLEMENTATION_REPORT.md §12](FINAL_IMPLEMENTATION_REPORT.md).
+> **Status:** the Vercel frontend is publicly reachable, but has no production `VITE_API_URL`; no verified public FastAPI backend is deployed. Local backend/frontend validation passed, but the current Docker build and runtime are unverified. See the [deployment readiness report](DEPLOYMENT_READINESS_REPORT.md) for the current gate and evidence.
 
 ## 1. What the backend needs from a host
 

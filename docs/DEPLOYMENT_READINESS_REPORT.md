@@ -4,73 +4,44 @@
 
 ## Verdict
 
-**CONDITIONALLY READY FOR DEPLOYMENT**
-
-The application passes backend, frontend, browser, dependency and live-software integration checks. Final Docker runtime verification and public-host configuration remain external/manual prerequisites.
+**DEPLOYMENT BLOCKED.** The frontend is publicly reachable, but it is not connected to a verified backend. Do not expose the current backend until prediction history has authentication and per-user authorization.
 
 ## Verified
 
-| Check | Status |
+| Check | Result |
 |---|---|
-| Backend tests | 90 passed, 2 live tests excluded from normal suite |
-| Live SoilGrids tests | 2 passed |
-| Frontend dependencies | `npm ci`; 0 npm vulnerabilities |
+| Backend tests | 92 passed; 2 live tests excluded from the offline suite |
 | Frontend tests | 6 passed |
-| Frontend production build | Passed |
-| Browser E2E | 33/33 passed |
-| Open-Meteo live endpoint | HTTP 200 |
-| Nominatim live endpoint | HTTP 200 |
-| Direct SoilGrids REST probe | Timeout; application fallback and live WCS tests passed |
-| Docker Compose syntax | Passed |
-| Backend Docker image | Built; 1.57 GB |
-| Frontend Docker image | Built |
-| Frontend Docker migration | `/app/dist` copied to nginx |
-| ML compatibility | Random Forest retrained and pinned to scikit-learn 1.9.1 |
-| GitHub Actions | Added for main pushes and pull requests |
+| Frontend production build | Succeeded; one large-chunk advisory |
+| Frontend dependency audit | `npm audit`: 0 vulnerabilities |
+| ML models | Random Forest (8 features, 23 classes) and soil CNN (7 classes) load locally |
+| Local API health | `GET /health` returned HTTP 200; both models and SQLite reported ready |
+| Public frontend | `https://frontend-lemon-iota-jmxx3bzc15.vercel.app/` returned HTTP 200 |
+| Vercel production environment | No production environment variables; `VITE_API_URL` is unset |
+| Render backend | No verified Render service or public health URL |
+| Docker | Current Docker build did not complete; runtime and persistent-volume behavior are unverified |
+| GitHub Actions | CI workflow was pushed on `main`; its run was still in progress at assessment time |
 
-## Container status
+The backend tests use `HF_HUB_OFFLINE=1` to load the cached chatbot embedding model/index. Two live-network tests are excluded from that run; do not interpret the offline suite as external API verification.
 
-Both Docker images built successfully in an isolated Compose project. The frontend image is 75.9 MB and the backend image is 1.57 GB. Backend image dependency installation and `pip-audit` completed; the audit reported no known vulnerabilities.
+## Production security blocker
 
-Container creation subsequently stalled before Docker exposed a running container/process. Direct `docker run` also stalled. Docker Compose runtime health, container prediction, and database persistence-by-restart are therefore **not claimed verified** in this environment.
+The `/history` routes in `backend/main.py` have no authentication or per-user authorization. Callers can list, read, and delete records, including coordinates. CORS does not protect the API from direct callers. Do not deploy the backend publicly with real user data until identity and record ownership are implemented and tested.
 
-## Deployment prerequisites
+## Outstanding deployment work
 
-1. Copy `.env.production.example` to `backend/.env.production`.
-2. Set exact frontend origin in `CORS_ORIGINS`.
-3. Set `TRUST_PROXY=true` only behind a trusted proxy/load balancer.
-4. Set public frontend and backend URLs before building.
-5. Mount `/app/data-runtime` on a persistent volume.
-6. Keep API keys out of source control and frontend variables.
-7. Run `/health` and a real `/predict` request after startup.
-8. Configure authentication or document shared-history limitations before public use.
+1. Implement and test authentication and per-user history isolation, or explicitly decide to use a single-user/private deployment behind a trusted access-control layer.
+2. Verify Docker build, model startup, health, and persistent SQLite behavior.
+3. Create/apply the Render Blueprint from the GitHub repository after the security gate is resolved.
+4. Test the exact Render `/health` URL and a real prediction; do not use a guessed URL.
+5. Set Vercel Production `VITE_API_URL` to that verified backend origin and redeploy.
+6. Confirm browser-to-backend CORS and end-to-end prediction, history, comparison, report, and chatbot behavior.
 
-## External services
+## User-side prerequisites
 
-- OpenWeatherMap key: not available; live success and provider fallback remain externally unverified.
-- Gemini key: not available.
-- Anthropic key: not available.
-- SoilGrids REST: direct probe timed out once; live WCS tests passed and the app has availability/error handling.
+- Authenticate to Render and connect `Priyanka-max451/CropSense-AI`.
+- Confirm Render plan and persistent disk availability/pricing for the model workload.
+- Set optional integration secrets only in Render's environment settings.
+- Configure Vercel Production only after a real backend passes the health and prediction checks.
 
-## Vercel deployment status
-
-The frontend is prepared for Vercel with [frontend/vercel.json](../frontend/vercel.json). Deployment was not claimed or attempted as a live release because no Vercel CLI authentication/token was available.
-
-A Vercel deployment must be:
-
-1. Hosted from `frontend/` (Vite static output).
-2. Built with `VITE_API_URL` set to the publicly reachable FastAPI backend URL.
-3. Backed by a separate FastAPI host with persistent SQLite storage.
-
-The complete backend is not suitable for an ordinary Vercel serverless deployment because TensorFlow/PyTorch and the bundled models require approximately 1.57 GB in the container plus startup time and persistent storage.
-
-## Live frontend
-
-- Production URL: https://frontend-lemon-iota-jmxx3bzc15.vercel.app
-- Public HTTP verification: HTTP 200
-- Vercel project: `portfolio-fdea/frontend`
-- Deployment protection did not block the direct public HTTP probe.
-- GitHub auto-connect requires a Vercel Login Connection before pushes can be linked automatically.
-
-The submitted backend URL `https://api.CropSense.com` was not connected because DNS resolution failed at verification time.
-The later `https://cropsense-api.onrender.com` host resolved, but `/` and `/health` both returned 404, so it was also not connected.
+See [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) for the Render Blueprint configuration and verification commands, and [SECURITY_AUDIT_REPORT.md](SECURITY_AUDIT_REPORT.md) for the security finding.
