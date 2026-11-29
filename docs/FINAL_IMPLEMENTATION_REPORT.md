@@ -1,6 +1,6 @@
 # Final Implementation Report
 
-Revision completed 27 Nov 2026. Companion documents:
+Revision completed 29 Nov 2026 after the final re-audit. Companion documents:
 
 - [PROJECT_AUDIT_REPORT.md](PROJECT_AUDIT_REPORT.md): the state before the changes
 - [TESTING_REPORT.md](TESTING_REPORT.md): every test that was run

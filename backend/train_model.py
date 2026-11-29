@@ -6,9 +6,11 @@ and saves to models/crop_model.pkl.
 """
 import os
 import sys
+import json
 import numpy as np
 import pandas as pd
 import joblib
+import sklearn
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.model_selection import train_test_split
 from sklearn.metrics import accuracy_score, classification_report, f1_score, precision_score, recall_score
@@ -93,6 +95,19 @@ def train_crop_model(data_path=DATA_PATH, model_save_path=MODEL_PATH):
 
     print(f"[4/4] Saving model -> {model_save_path}")
     joblib.dump(model, model_save_path)
+    metadata = {
+        "sklearn_version": sklearn.__version__,
+        "numpy_version": np.__version__,
+        "features": FEATURES,
+        "n_classes": int(len(model.classes_)),
+        "test_accuracy": round(float(acc), 4),
+        "test_macro_f1": round(float(f1_macro), 4),
+        "random_state": 42,
+        "dataset": os.path.relpath(data_path, ROOT_DIR).replace(os.sep, "/"),
+    }
+    metadata_path = os.path.splitext(model_save_path)[0] + ".meta.json"
+    with open(metadata_path, "w", encoding="utf-8") as f:
+        json.dump(metadata, f, indent=2)
     print("      [+] Model successfully saved.\n")
     return model, {
         "accuracy": acc,

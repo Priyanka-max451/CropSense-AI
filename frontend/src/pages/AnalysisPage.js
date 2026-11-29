@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import axios from 'axios';
 import { MapPin, Upload, CheckCircle, AlertCircle, ArrowLeft, Image as Img, FlaskConical } from 'lucide-react';
 import { useI18n, translateBackendError } from '../i18n/LanguageContext';
-import { apiUrl, describeApiError, MAX_UPLOAD_MB } from '../api';
+import { apiUrl, describeApiError, MAX_UPLOAD_MB, requireApiBackend } from '../api';
 
 const PREDICT_ENDPOINT = apiUrl('/predict');
 const SOIL_FIELDS = [['soil_n', 'ana.nLabel', 0, 2000, 1], ['soil_p', 'ana.pLabel', 0, 1000, 1],
@@ -142,6 +142,7 @@ export default function AnalysisPage({ onResult, onBack }) {
 
     try {
       const fd = new FormData();
+      requireApiBackend();
       fd.append('image', file);
       fd.append('latitude',  coords.lat);
       fd.append('longitude', coords.lon);

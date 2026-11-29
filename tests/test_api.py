@@ -20,13 +20,49 @@ def _post(client, data_bytes, lat=BENGALURU[0], lon=BENGALURU[1], ctype="image/j
 # ── Health ────────────────────────────────────────────────────────────────────
 def test_root_and_health(client):
     assert client.get("/").json()["status"] == "ok"
-    h = client.get("/health").json()
-    assert h["status"] in ("ok", "degraded")
+    from backend.predict_api import _load_ml_model
+    from cnn.predict_soil import _load as _load_soil
+    _load_ml_model()
+    _load_soil()
+    response = client.get("/health")
+    assert response.status_code == 200
+    h = response.json()
+    assert h["status"] == "ok"
     assert h["crop_model"]["file_present"] is True
+    assert h["crop_model"]["loaded"] is True
     assert h["soil_model"]["available"] is True
+    assert h["soil_model"]["loaded"] is True
     assert len(h["soil_model"]["classes"]) == 7
     # Only a boolean about the key, never the key itself.
     assert isinstance(h["external_services"]["openweather_api_key_configured"], bool)
+
+
+def test_health_is_unavailable_until_models_are_ready(client, monkeypatch):
+    from backend import main
+    monkeypatch.setattr(main, "crop_model_status", lambda: {"loaded": False, "error": None})
+    monkeypatch.setattr(main, "soil_model_status", lambda: {"loaded": False, "error": None})
+    monkeypatch.setattr(main.history, "health", lambda: {"ok": True})
+
+    response = client.get("/health")
+
+    assert response.status_code == 503
+    assert response.json()["status"] == "degraded"
+
+
+def test_health_is_ok_when_models_and_history_are_ready(client, monkeypatch):
+    from backend import main
+    monkeypatch.setattr(main, "crop_model_status", lambda: {"loaded": True, "error": None})
+    monkeypatch.setattr(main, "soil_model_status", lambda: {"loaded": True, "error": None})
+    monkeypatch.setattr(main.history, "health", lambda: {"ok": True})
+
+    response = client.get("/health")
+    body = response.json()
+
+    assert response.status_code == 200
+    assert body["status"] == "ok"
+    assert body["crop_model"]["loaded"] is True
+    assert body["soil_model"]["loaded"] is True
+    assert body["history_store"]["ok"] is True
 
 
 def test_cors_allows_frontend_origin_only(client):

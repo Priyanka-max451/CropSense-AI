@@ -35,17 +35,18 @@ Check each provider's current limits and pricing before choosing.
 python -m venv .venv; .\.venv\Scripts\Activate.ps1
 pip install torch --index-url https://download.pytorch.org/whl/cpu
 pip install -r requirements-dev.txt
+python -m pip check
 copy .env.example backend\.env
 uvicorn backend.main:app --host 127.0.0.1 --port 8000        # terminal 1
-cd frontend; copy .env.example .env; npm ci --legacy-peer-deps; npm start   # terminal 2
+cd frontend; copy .env.example .env; npm ci; npm start       # terminal 2
 ```
 
 ## 3. Production builds
 
 ```bash
-# Frontend (static files in frontend/build)
+# Frontend (static files in frontend/dist)
 cd frontend
-REACT_APP_API_URL=https://api.your-domain.org npm run build
+VITE_API_URL=https://api.your-domain.org npm run build
 
 # Backend image (installs pinned deps, prebuilds the chatbot index, runs pip-audit)
 docker build -f Dockerfile.backend -t cropsense-backend:1.0.0 .
@@ -75,7 +76,7 @@ docker run --rm cropsense-backend:1.0.0 cat /app/requirements.lock > requirement
    - Attach a persistent volume at `/app/data-runtime`.
 2. Set the environment variables from `.env.production.example` in the platform's secret manager. See [ENVIRONMENT_VARIABLES.md](ENVIRONMENT_VARIABLES.md).
 3. Frontend:
-   - Build with `REACT_APP_API_URL=<public backend URL>` and deploy `frontend/build/` to the static host.
+   - Build with `VITE_API_URL=<public backend URL>` and deploy `frontend/dist/` to the static host.
    - Configure single-page-app fallback to `index.html`.
 4. Add the frontend's origin to the backend's `CORS_ORIGINS`.
 
@@ -86,7 +87,7 @@ docker run --rm cropsense-backend:1.0.0 cat /app/requirements.lock > requirement
 - If model files grow past about 50 MB, move them to Git LFS or an artefact bucket and download them in the Dockerfile with a checksum.
 
 ## 7. API URL configuration
-`REACT_APP_API_URL` is compiled into the frontend. Changing the backend URL means **rebuilding** the frontend. The backend's `CORS_ORIGINS` must contain the frontend's exact origin (scheme + host + port).
+`VITE_API_URL` is compiled into the frontend. Changing the backend URL means **rebuilding** the frontend. The backend's `CORS_ORIGINS` must contain the frontend's exact origin (scheme + host + port).
 
 ## 8. Post-deployment verification
 
@@ -113,3 +114,43 @@ Then in a browser:
 - Structured logs on stdout (`cropsense.api`, `cropsense.predict`, `cropsense.environment`, `cropsense.history`). Forward them to the platform's log service.
 - External API failures are logged as warnings with the service name and reason, never with keys.
 - To add error tracking (e.g. Sentry), initialise its SDK in `backend/main.py` behind an environment variable; it isn't bundled, to avoid sending data to a third party by default.
+
+## Render deployment from GitHub
+
+The repository includes [`render.yaml`](../render.yaml), a Blueprint for the Docker backend. It uses the repository root as the build context, `Dockerfile.backend` as the Dockerfile, and the Dockerfile's Uvicorn command as the start command. Render supplies `PORT`; the container now binds to that port (defaulting to 8000 for local Docker). Runtime Python dependencies are installed from the root `requirements.txt` inside the image. No separate Render build or start command is needed.
+
+**Production security gate:** do not create or expose this public web service for real users until prediction history has authentication and per-user authorization. The current `/history` endpoints share records across all callers, and unauthenticated callers can list, read, and delete them. CORS is not an authorization boundary. The manifest is deployment preparation only; it does not make the current history API private.
+
+| Render setting | Configuration |
+|---|---|
+| Repository / branch | `Priyanka-max451/CropSense-AI` / `main` |
+| Root directory | Repository root (leave the dashboard field blank; the Blueprint has no `rootDir`) |
+| Runtime / Docker context | Docker / `.` |
+| Dockerfile | `./Dockerfile.backend` |
+| Build command | None; Render builds the Dockerfile |
+| Start command | Dockerfile `CMD`: Uvicorn `backend.main:app`, binding to Render's `PORT` |
+| Python dependencies | Python 3.11 image; root `requirements.txt` (CPU PyTorch installed first) |
+| Health / persistence | `/health`; disk mounted at `/app/data-runtime` |
+
+The service is configured with a 2 CPU / 4 GB memory plan and a 1 GB persistent disk mounted at `/app/data-runtime`. This is intentional: model initialization and SQLite persistence are not suitable for a small free instance or an ephemeral filesystem. Confirm current Render plan and disk pricing before creating the service.
+
+1. Push the repository, including `render.yaml` and `Dockerfile.backend`, to the `main` branch on GitHub.
+2. In Render, choose **New → Blueprint**, connect the GitHub account if prompted, and select `Priyanka-max451/CropSense-AI`. Review the detected `cropsense-api` service and apply the Blueprint.
+3. Wait for the Docker build and deploy to finish. Check the service logs for model-loading errors. The health path is `/health`; it returns `503` until both models and the history store are ready, then returns `200` with `"status": "ok"`, both model `loaded` values as `true`, and `history_store.ok` as `true`. Render keeps probing while the models warm up and only routes traffic after health checks pass.
+4. Copy the service's exact URL from Render and verify it directly:
+
+   ```powershell
+   $BackendOrigin = Read-Host "Paste the exact HTTPS URL shown by Render"
+   $response = Invoke-WebRequest -Uri "$($BackendOrigin.TrimEnd('/'))/health" -UseBasicParsing -TimeoutSec 60
+   $health = $response.Content | ConvertFrom-Json
+   if ($response.StatusCode -ne 200 -or $health.status -ne "ok" -or
+       -not $health.crop_model.loaded -or -not $health.soil_model.loaded -or
+       -not $health.history_store.ok) { throw "Backend health verification failed." }
+   $health | ConvertTo-Json -Depth 6
+   ```
+
+   Do not configure the frontend until this returns a healthy JSON response from the deployed service. A `404`, `5xx`, `"degraded"` status, or unloaded model is a failed deployment to investigate in Render logs.
+5. In Vercel, open the frontend project’s **Settings → Environment Variables** and set `VITE_API_URL` to the verified backend origin only, without a trailing path. Apply it to Production and redeploy the frontend.
+6. Confirm the Vercel frontend origin is present in Render's `CORS_ORIGINS` (the Blueprint currently allows `https://frontend-lemon-iota-jmxx3bzc15.vercel.app`). If the production Vercel domain changes, update the value in `render.yaml`, sync the Blueprint, and redeploy.
+
+The Blueprint does not define optional provider secrets. Add `OPENWEATHER_API_KEY`, `GEMINI_API_KEY`, or `ANTHROPIC_API_KEY` through the Render service's Environment settings only if you use those integrations. Open-Meteo and SoilGrids do not require keys. Never commit secrets to the manifest.

@@ -4,7 +4,7 @@ import { motion } from 'framer-motion';
 import './HistoryPage.css';
 import { ArrowLeft, ChevronDown, ChevronUp, FileText, Trash2 } from 'lucide-react';
 import { useI18n } from '../i18n/LanguageContext';
-import { apiUrl } from '../api';
+import { apiUrl, requireApiBackend } from '../api';
 import { downloadPDF } from '../reportUtils';
 
 const num = (v, d = 1) => (typeof v === 'number' && isFinite(v) ? v.toFixed(d) : null);
@@ -26,6 +26,7 @@ const HistoryPage = ({ onBack }) => {
   const fetchAll = useCallback(async () => {
     setError(null);
     try {
+      requireApiBackend();
       const [h, s, st] = await Promise.all([
         axios.get(apiUrl('/history'), { params: { limit: 500, sort } }),
         axios.get(apiUrl('/history/soil-types')).catch(() => ({ data: { soil_types: [] } })),

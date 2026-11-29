@@ -106,19 +106,29 @@ def _load_ml_model():
 
 
 def _check_model_library_version():
-    """Warn loudly if the installed scikit-learn differs from the one that saved the model."""
+    """Reject model artifacts whose recorded runtime or feature order differs from this pipeline."""
     import json
     import sklearn
     meta_path = ML_MODEL_PATH.replace(".pkl", ".meta.json")
     try:
         with open(meta_path, encoding="utf-8") as f:
-            saved = json.load(f).get("sklearn_version")
-    except (OSError, ValueError):
-        log.warning("No %s; cannot verify the scikit-learn version the crop model was saved with", meta_path)
-        return
+            metadata = json.load(f)
+    except (OSError, ValueError) as exc:
+        raise RuntimeError(f"Cannot read crop model metadata at {meta_path}; retrain the crop model") from exc
+    if not isinstance(metadata, dict):
+        raise RuntimeError(f"Invalid crop model metadata at {meta_path}; retrain the crop model")
+
+    saved = metadata.get("sklearn_version")
     if saved != sklearn.__version__:
-        log.warning("Crop model was saved with scikit-learn %s but %s is installed; retrain with "
-                    "backend/retrain_and_evaluate.py or install the matching version", saved, sklearn.__version__)
+        raise RuntimeError(
+            f"Crop model was saved with scikit-learn {saved!r} but {sklearn.__version__} is installed; "
+            "install the pinned runtime or retrain with backend/retrain_and_evaluate.py"
+        )
+    if metadata.get("features") != FEATURE_ORDER:
+        raise RuntimeError(
+            f"Crop model metadata feature order does not match the inference pipeline; "
+            f"expected {FEATURE_ORDER!r}. Retrain with backend/retrain_and_evaluate.py"
+        )
 
 
 def _verify_ml_model_features(model):

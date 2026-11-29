@@ -31,11 +31,11 @@ Small farmers often choose crops by habit, without soil-test results or a combin
 
 ## Technology stack
 
-- **Backend:** Python 3.10+, FastAPI, Pydantic v2, httpx, TensorFlow/Keras (MobileNetV2), scikit-learn (Random Forest), XGBoost (comparison only), pandas
+- **Backend:** Python 3.10+, FastAPI, Pydantic v2, httpx, TensorFlow/Keras (MobileNetV2), scikit-learn **1.9.1** (Random Forest), XGBoost (comparison only), pandas
 - **Chatbot:** sentence-transformers (multilingual-e5-small), FAISS, LangChain, Google Gemini / Anthropic Claude (optional), gTTS
-- **Frontend:** React 18 (Create React App), framer-motion, lucide-react, axios
+- **Frontend:** React 18, Vite 6, Vitest 4, framer-motion, lucide-react, axios
 - **External data:** Open-Meteo, OpenWeatherMap (optional), ISRIC SoilGrids 2.0, OpenStreetMap Nominatim
-- **Testing:** pytest, Jest, Playwright (end-to-end, using installed Chrome)
+- **Testing:** pytest 9.x, pytest-asyncio 1.x, Vitest 4, Playwright (end-to-end, using installed Chrome)
 
 ## Architecture
 
@@ -121,7 +121,7 @@ Interactive documentation is at **http://127.0.0.1:8000/docs** while the backend
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/health` | Model availability and service configuration (no secrets) |
+| GET | `/health` | Readiness: `503` until both models and SQLite are ready; then `200` with service configuration (no secrets) |
 | POST | `/predict` | `multipart/form-data`: `image` (JPG/PNG ≤ 8 MB), `latitude`, `longitude`; optional `location_name`, `include_fruits`, `soil_n`, `soil_p`, `soil_k`, `soil_ph` |
 | GET | `/history` | `limit`, `soil_type`, `crop`, `search`, `sort` = `date_desc`, `date_asc` or `crop` |
 | GET | `/history/{id}`, `/history/stats`, `/history/soil-types` | Details and statistics |
@@ -149,6 +149,8 @@ Errors always look like `{"success": false, "code": "...", "message": "...", "de
 
 **Prerequisites:** Python 3.10–3.13, Node.js 18+ (22 recommended), Git. Optional: Google Chrome for the end-to-end test.
 
+The runtime Random Forest is pinned to **scikit-learn 1.9.1** because the checked-in model is a versioned pickle. The development constraints use `pytest>=9.0.3,<10` and `pytest-asyncio>=1.4.0,<2`. Frontend versions are locked by `frontend/package-lock.json` (React 18, Vite 6.4.6, Vitest 4.1.12); run `npm ci` to install the exact lockfile.
+
 ### 1. Backend
 
 ```powershell
@@ -157,18 +159,19 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install torch --index-url https://download.pytorch.org/whl/cpu
 pip install -r requirements-dev.txt   # runtime + test tools (requirements.txt = runtime only)
+python -m pip check
 copy .env.example backend\.env        # then edit backend\.env (all keys optional)
 uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
-The first start takes about 1 minute while TensorFlow loads. Check http://127.0.0.1:8000/health.
+The first start takes about 1 minute while TensorFlow loads. Wait for http://127.0.0.1:8000/health to return HTTP 200 with `"status": "ok"`.
 
 ### 2. Frontend (second terminal)
 
 ```powershell
 cd CropSense-AI\frontend
 copy .env.example .env
-npm install --legacy-peer-deps
+npm ci
 npm start                             # opens http://localhost:3000
 ```
 
@@ -182,16 +185,16 @@ npm start                             # opens http://localhost:3000
 | `MAX_UPLOAD_MB` | No | Upload limit (default 8) |
 | `NPK_MAX_DISTANCE_KM` | No | NPK lookup radius (default 75) |
 
-`frontend\.env`: `REACT_APP_API_URL=http://localhost:8000`.
+`frontend\.env`: `VITE_API_URL=http://localhost:8000`.
 
 Never commit `.env` files; they are in `.gitignore`.
 
 ## Tests
 
 ```powershell
-python -m pytest                      # 88 backend tests (mocked network, real models)
+python -m pytest                      # backend tests (mocked network, real models)
 python -m pytest -m live              # 2 live SoilGrids tests
-cd frontend; npm test; cd ..          # 6 frontend tests
+cd frontend; npm test; npm run build; cd ..
 python tests\e2e\run_e2e.py           # 33 browser checks (backend + frontend running)
 ```
 
@@ -211,9 +214,9 @@ Captured by the end-to-end test (`docs/assets/screenshots/`):
 
 ## Deployment
 
-Tested locally; **not yet deployed to a public host**. The backend needs at least 3 GB RAM and a persistent volume, so serverless platforms are unsuitable. See:
+The static frontend is deployed on Vercel. **The backend is not deployed or verified at a public health URL. Public backend deployment is currently blocked because prediction history has no user isolation or authentication; do not expose real user locations until that is addressed.** The backend needs at least 4 GB RAM and a persistent volume; serverless platforms are unsuitable. The repository includes [`render.yaml`](render.yaml) for a Docker-based Render Blueprint. See:
 
-- [docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md): host requirements, Docker Compose, managed hosts, verification, rollback
+- [docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md): Render setup from GitHub, backend health verification, Vercel API URL configuration, Docker Compose, rollback
 - [docs/PRODUCTION_ARCHITECTURE.md](docs/PRODUCTION_ARCHITECTURE.md)
 - [docs/ENVIRONMENT_VARIABLES.md](docs/ENVIRONMENT_VARIABLES.md)
 - [docs/ML_VALIDATION_REPORT.md](docs/ML_VALIDATION_REPORT.md)
@@ -243,7 +246,7 @@ The main ones (full list: [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md)
 - Long-term rainfall normals in addition to the 30-day window.
 - Native-speaker translations for the newer interface text (coverage: 72–74%, see `docs/i18n_coverage.json`).
 - User accounts and authentication; PostgreSQL for multi-instance deployments.
-- Migrate the frontend build from Create React App to Vite (removes 30 known build-tool vulnerabilities; the shipped runtime packages have none).
+- Keep the dependency audit clean; the former Create React App toolchain has been replaced with Vite after its unsupported build chain produced npm audit findings.
 
 ## Project structure
 
@@ -254,7 +257,7 @@ cnn/           predict_soil.py, train_cnn.py, prepare_genuine_dataset.py, datase
 datasets/      Crop recommendation data (original + soil-labelled)
 data/          Karnataka NPK reference data; runtime history (git-ignored)
 models/        crop_model.pkl, crop_model_xgboost_demo.pkl, soil_cnn_model.keras/.h5, soil_classes.json, metrics
-frontend/      React app (src/pages, src/api.js, src/reportUtils.js, src/i18n, src/chat)
+frontend/      Vite + React app (src/pages, src/api.js, src/reportUtils.js, src/i18n, src/chat)
 tests/         pytest suites, e2e/, results/, manual/ (legacy scripts, not automated)
 docs/          Reports: audit, soil dataset, limitations, testing, final implementation, model results
 research/      SHC calibration and model-behaviour studies (not used in production)

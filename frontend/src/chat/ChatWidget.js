@@ -6,12 +6,12 @@ import {
   RefreshCw, Search, Send, Sprout, Square, Trash2, Volume2, VolumeX, X,
 } from 'lucide-react';
 import { useI18n } from '../i18n/LanguageContext';
+import { API_BASE, apiUrl, requireApiBackend } from '../api';
 
-const API = process.env.REACT_APP_API_URL?.replace(/\/+$/, '') || '';
-const CHAT_URL = `${API}/chat`;
-const LOCATION_URL = `${API}/chat/location`;
-const RESET_URL = `${API}/chat/reset`;
-const TTS_URL = `${API}/chat/tts`;
+const CHAT_URL = apiUrl('/chat');
+const LOCATION_URL = apiUrl('/chat/location');
+const RESET_URL = apiUrl('/chat/reset');
+const TTS_URL = apiUrl('/chat/tts');
 
 // Speech-recognition locale per app language (Chrome / Edge Web Speech API).
 const STT_LOCALE = {
@@ -95,6 +95,7 @@ export default function ChatWidget({ result, bottomOffset = 16 }) {
     setSoilLoading(true);
     setNotice('');
     try {
+      requireApiBackend();
       const res = await axios.post(LOCATION_URL, { session_id: sessionId, location: loc, refresh }, { timeout: 120000 });
       setSoil(res.data.soil);
       setSoilOpen(true);
@@ -157,6 +158,7 @@ export default function ChatWidget({ result, bottomOffset = 16 }) {
     setSpeakingIdx(idx);
     try {
       if (SERVER_TTS.has(replyLang)) {
+        requireApiBackend();
         const res = await axios.post(TTS_URL, { text, language: replyLang }, { responseType: 'blob', timeout: 30000 });
         const url = URL.createObjectURL(res.data);
         const audio = new Audio(url);
@@ -189,6 +191,7 @@ export default function ChatWidget({ result, bottomOffset = 16 }) {
     setInput('');
     setLoading(true);
     try {
+      requireApiBackend();
       const res = await axios.post(CHAT_URL, {
         session_id: sessionId, message: text, ui_language: lang, context: summarizeResult(result),
       }, { timeout: 120000 });
@@ -260,7 +263,9 @@ export default function ChatWidget({ result, bottomOffset = 16 }) {
 
   const clearChat = () => {
     stopSpeaking();
-    axios.post(RESET_URL, { session_id: sessionId }).catch(() => {});
+    if (API_BASE) {
+      axios.post(RESET_URL, { session_id: sessionId }).catch(() => {});
+    }
     const id = newId();
     try { sessionStorage.setItem(SESSION_KEY, id); } catch { /* ignore */ }
     setSessionId(id);

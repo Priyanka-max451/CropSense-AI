@@ -1,6 +1,7 @@
 import { generateReportHTML, downloadPDF } from '../reportUtils';
 import { describeApiError } from '../api';
 import { makeTranslator } from '../i18n/LanguageContext';
+import { expect, test, vi } from 'vitest';
 
 const sample = {
   id: 'abc-123', timestamp: '2026-01-01T10:00:00Z', location: 'Mysuru <script>', latitude: 12.3, longitude: 76.6,
@@ -42,8 +43,8 @@ test('report tolerates missing fields', () => {
 });
 
 test('downloadPDF handles a blocked pop-up', () => {
-  const open = jest.spyOn(window, 'open').mockReturnValue(null);
-  const alert = jest.spyOn(window, 'alert').mockImplementation(() => {});
+  const open = vi.spyOn(window, 'open').mockReturnValue(null);
+  const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
   expect(downloadPDF(sample)).toBe(false);
   expect(alert).toHaveBeenCalled();
   open.mockRestore(); alert.mockRestore();

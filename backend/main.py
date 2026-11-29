@@ -31,7 +31,7 @@ logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"),
                     format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("cropsense.api")
 
-from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile  # noqa: E402
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile  # noqa: E402
 from fastapi.exceptions import RequestValidationError  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from fastapi.responses import JSONResponse  # noqa: E402
@@ -180,10 +180,11 @@ def root():
 
 
 @app.get("/health", response_model=HealthResponse)
-def health():
+def health(response: Response):
     """Model availability and service configuration (never returns secret values)."""
     crop, soil, store = crop_model_status(), soil_model_status(), history.health()
-    ok = crop["file_present"] and soil["available"] and not crop["error"] and not soil["error"] and store["ok"]
+    ok = crop["loaded"] and soil["loaded"] and store["ok"] and not crop["error"] and not soil["error"]
+    response.status_code = 200 if ok else 503
     return {"status": "ok" if ok else "degraded", "environment": ENVIRONMENT, "crop_model": crop,
             "soil_model": soil, "history_store": store, "external_services": environment.config_status(),
             "max_upload_mb": MAX_UPLOAD_MB, "rate_limits_per_min": RATE_LIMITS}

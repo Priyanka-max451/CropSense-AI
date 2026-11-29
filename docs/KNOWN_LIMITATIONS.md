@@ -4,6 +4,15 @@ CropSense AI is a decision-support prototype. This page lists where its inputs o
 
 ---
 
+## 14. Final re-audit status (29 Nov 2026)
+
+- Open-Meteo and Nominatim live probes returned HTTP 200. A direct SoilGrids REST probe timed out once; live WCS and live SoilGrids pytest checks passed.
+- OpenWeatherMap, Gemini and Anthropic credentials were unavailable, so provider success is not claimed.
+- Docker Compose syntax and the frontend Docker build are verified. A complete backend container build/runtime/persistence test is not yet complete in this environment.
+- Shared prediction history has no account isolation and must not be treated as private. This blocks exposing the backend publicly until authentication and per-user authorization are implemented.
+
+---
+
 ## 1. NPK: training values and soil-test values may not be on the same scale (critical)
 
 **What the data says**

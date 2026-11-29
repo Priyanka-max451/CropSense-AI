@@ -22,6 +22,7 @@ numpy>=1.26.4
 pandas>=2.2.2
 scikit-learn==1.9.1     # pinned: models/crop_model.pkl is a pickle tied to this version (see models/crop_model.meta.json)
 joblib>=1.4.2
+setuptools>=84.1.0      # required by CPU PyTorch install; includes fixes for audited build-tool CVEs
 
 # Soil CNN + image handling
 tensorflow>=2.16.1

@@ -59,7 +59,7 @@ The backend reads `backend/.env` (development) or the platform's environment / `
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `REACT_APP_API_URL` | empty (dev proxy to `localhost:8000`) | **Public** URL of the backend, compiled into the JavaScript bundle. Rebuild the frontend when it changes. |
+| `VITE_API_URL` | empty (Vite dev proxy to `localhost:8000`) | **Public** URL of the backend, compiled into the JavaScript bundle. Rebuild the frontend when it changes. |
 | `PORT` | `3000` | Dev server port |
 | `GENERATE_SOURCEMAP` | `false` | Don't publish source maps |
 
@@ -70,4 +70,4 @@ The backend reads `backend/.env` (development) or the platform's environment / `
 - [ ] `TRUST_PROXY=true` only if behind a proxy or load balancer
 - [ ] `ENABLE_DOCS=false` (or protect `/docs` at the proxy)
 - [ ] Optional keys set in the platform's secret store, not in files in the image
-- [ ] Frontend built with `REACT_APP_API_URL` = public backend URL
+- [ ] Frontend built with `VITE_API_URL` = public backend URL

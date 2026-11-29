@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: cropsense-api
+    runtime: docker
+    region: oregon
+    plan: 2c-4g
+    branch: main
+    dockerfilePath: ./Dockerfile.backend
+    dockerContext: .
+    healthCheckPath: /health
+    disk:
+      name: cropsense-data
+      mountPath: /app/data-runtime
+      sizeGB: 1
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: CORS_ORIGINS
+        value: https://frontend-lemon-iota-jmxx3bzc15.vercel.app
+      - key: TRUST_PROXY
+        value: "true"
+      - key: CROPSENSE_DB_PATH
+        value: /app/data-runtime/cropsense.db
+      - key: CROPSENSE_LEGACY_HISTORY
+        value: /app/data-runtime/predictions_history.json

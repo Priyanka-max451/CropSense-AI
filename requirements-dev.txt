@@ -1,8 +1,8 @@
 # Development, testing and model-training tools (not needed by the running server)
 -r requirements.txt
 
-pytest>=9.0.3
-pytest-asyncio>=0.23
+pytest>=9.0.3,<10
+pytest-asyncio>=1.4.0,<2
 pip-audit>=2.7
 playwright>=1.45          # tests/e2e/run_e2e.py (uses the installed Google Chrome)
 xgboost>=2.0.0            # backend/train_xgboost_demo.py, backend/compare_models.py (comparison only)

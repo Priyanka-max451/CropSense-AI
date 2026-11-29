@@ -1,14 +1,17 @@
 # Testing Report
 
-Everything below was **actually run** on 27 Nov 2026 on Windows 11, Python 3.13, Node 22 and Chrome. Machine-readable results are in `tests/results/`.
+Everything below was **actually run** on 29 Nov 2026 on Windows 11, Python 3.13, Node 22 and Chrome. Machine-readable results are in `tests/results/` and isolated browser-validation artifacts are temporary and not committed.
 
 | Suite | Command | Result | Output file |
 |---|---|---|---|
-| Backend unit + API + chatbot | `python -m pytest` | **73 passed**, 0 failed (2 live tests deselected) | `tests/results/pytest_results.xml` |
+| Backend unit + API + chatbot | `HF_HUB_OFFLINE=1 .venv\Scripts\python.exe -m pytest -m "not live" -q` | **92 passed**, 0 failed (2 live tests deselected) | current deployment-validation run |
 | Live external APIs | `python -m pytest -m live` | **2 passed** | `tests/results/pytest_live_results.xml` |
-| Frontend unit (Jest) | `cd frontend && npm test` | **5 passed** | console |
-| Frontend production build | `cd frontend && npm run build` | Compiled successfully, 0 warnings | `frontend/build/` |
-| Browser end-to-end (real backend, live APIs) | `python tests/e2e/run_e2e.py` | **21 / 21 checks passed** | `tests/results/e2e_results.json`, screenshots in `docs/assets/screenshots/` |
+| Frontend unit (Vitest) | `cd frontend && npm test` | **6 passed** | console |
+| Frontend production build | `cd frontend && npm run build` | Compiled successfully; one large-chunk advisory | `frontend/dist/` |
+| Frontend dependency audit | `cd frontend && npm ci && npm audit --audit-level=low` | **0 vulnerabilities** | console |
+| Browser end-to-end (real backend, live APIs) | isolated copy of `python tests/e2e/run_e2e.py` | **33 / 33 checks passed** | temporary Playwright output |
+| Docker build | `docker build -f Dockerfile.backend -t cropsense-render-validation .` | **Not completed**: local build stalled during CPU PyTorch dependency installation; no current image verified | current deployment-validation run |
+| Docker runtime | Compose/direct `docker run` | **Not verified** for the current source; model load and SQLite persistence in the Render-shaped container remain unproven | current deployment-validation run |
 | Soil classifier, full pipeline | `python tests/evaluate_soil_pipeline.py` | 82.3% accuracy on 164 test photos; 5/5 non-soil rejected | `tests/results/soil_pipeline_eval.json` |
 | Crop model evaluation | `python backend/retrain_and_evaluate.py` | 93.48% holdout accuracy, macro F1 93.29% | `docs/MODEL_BASELINE_RESULTS.md` |
 | RF vs XGBoost comparison | `python backend/compare_models.py` | RF 93.48% / XGB 90.00% (same split) | `backend/model_comparison_results.json` |
@@ -85,6 +88,15 @@ Two first-run failures were problems in the test script, not the app, and were f
 - **Real field photos from a phone:** not available. Soil accuracy is measured on web-collected photos.
 - **Tablet layout and the browser print dialog** were not checked visually. The report HTML was verified; the print step is the browser's own.
 - **Legacy scripts** in `tests/manual/` call a running server or encode the old 5-class behaviour, so they are kept for reference and not run.
+
+## 7. Current deployment-validation status
+
+- The project virtual environment is Python 3.13.9 with scikit-learn 1.9.1, TensorFlow 2.21.0, and CPU PyTorch 2.15.0. Both real models loaded: the Random Forest reports 8 input features and 23 classes; MobileNetV2 reports 7 output classes. A sample feature vector produced a crop class. The full backend test run passed with the cached chatbot embedding model in offline mode.
+- A local Uvicorn HTTP run returned `GET /health` HTTP 200 with `"status":"ok"`, both model `loaded` values true, and SQLite `ok:true`. Its SQLite file was placed under the OS temporary directory, not the repository's user-data database.
+- `npm ci` in `frontend/` succeeded; Vitest passed **6/6**, the Vite production build succeeded (with a large-chunk advisory), and npm reported **0 vulnerabilities**.
+- The public Vercel frontend returned HTTP 200. Vercel production has no environment variables configured, so `VITE_API_URL` is unset.
+- No Render service deployment or verified public backend URL is available. The previously supplied candidate timed out when checked; it is not configured in Vercel.
+- Public backend deployment is blocked by shared, unauthenticated prediction history (see [SECURITY_AUDIT_REPORT.md](SECURITY_AUDIT_REPORT.md)). The current source also has not completed a fresh Docker build or container persistence test.
 
 ## How to run everything
 

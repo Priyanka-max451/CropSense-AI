@@ -1,13 +1,19 @@
 /**
  * api.js — single place for the backend URL and error-message mapping.
  *
- * REACT_APP_API_URL (frontend/.env) sets the backend base URL. When it is empty the
- * app calls relative paths, which the CRA dev server proxies to http://localhost:8000
- * (see "proxy" in package.json).
+ * VITE_API_URL (frontend/.env) sets the backend base URL. When it is empty the
+ * app calls relative paths, which the Vite dev server proxies to http://localhost:8000.
  */
-export const API_BASE = (process.env.REACT_APP_API_URL || '').replace(/\/+$/, '');
+export const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
 export const apiUrl = path => `${API_BASE}${path}`;
 export const MAX_UPLOAD_MB = 8;
+
+export function requireApiBackend() {
+  if (!API_BASE && import.meta.env.PROD) {
+    throw new Error("CropSense backend is not configured. Set VITE_API_URL to the public FastAPI HTTPS URL.");
+  }
+}
+
 
 /**
  * Turns an axios error into a user-facing message using the backend's stable
@@ -16,6 +22,15 @@ export const MAX_UPLOAD_MB = 8;
 export function describeApiError(e, t) {
   const data = e?.response?.data;
   const code = data?.code;
+  if (typeof e?.message === "string" && e.message.includes("not configured")) {
+    return { code: "backend_configuration", message: e.message };
+  }
+  if (e?.response?.status === 405) {
+    return {
+      code: "backend_configuration",
+      message: "CropSense API is not configured for this deployment. Set VITE_API_URL to the public FastAPI HTTPS URL.",
+    };
+  }
   if (!e?.response) {
     if (e?.code === 'ECONNABORTED') return { code: 'timeout', message: t('err.timeout') };
     return { code: 'network', message: t('err.backendDown') };

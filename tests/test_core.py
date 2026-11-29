@@ -84,13 +84,59 @@ def test_training_ranges_match_dataset():
 
 # ── Crop model ────────────────────────────────────────────────────────────────
 def test_crop_model_schema():
-    from backend.predict_api import _load_ml_model, FEATURE_ORDER, SOIL_TYPE_LABELS
+    import sklearn
+    from backend.predict_api import _load_ml_model, FEATURE_ORDER, ML_MODEL_PATH, SOIL_TYPE_LABELS
     m = _load_ml_model()
     assert m.n_features_in_ == len(FEATURE_ORDER) == 8
     assert FEATURE_ORDER[-1] == "soil_type_encoded"
     assert len(m.classes_) == 23
+    with open(ML_MODEL_PATH.replace(".pkl", ".meta.json"), encoding="utf-8") as f:
+        metadata = json.load(f)
+    assert metadata["sklearn_version"] == sklearn.__version__
+    assert metadata["features"] == FEATURE_ORDER
     from backend.create_clean_dataset import SOIL_TYPE_MAPPING
     assert SOIL_TYPE_LABELS == SOIL_TYPE_MAPPING
+
+
+def test_crop_model_metadata_rejects_runtime_or_feature_mismatch(tmp_path, monkeypatch):
+    import sklearn
+    from backend import predict_api
+    path = tmp_path / "crop_model.pkl"
+    metadata_path = path.with_suffix(".meta.json")
+    monkeypatch.setattr(predict_api, "ML_MODEL_PATH", str(path))
+    metadata_path.write_text(json.dumps({
+        "sklearn_version": "0.0",
+        "features": predict_api.FEATURE_ORDER,
+    }), encoding="utf-8")
+    with pytest.raises(RuntimeError, match="scikit-learn"):
+        predict_api._check_model_library_version()
+    metadata_path.write_text(json.dumps({
+        "sklearn_version": sklearn.__version__,
+        "features": list(reversed(predict_api.FEATURE_ORDER)),
+    }), encoding="utf-8")
+    with pytest.raises(RuntimeError, match="feature order"):
+        predict_api._check_model_library_version()
+
+
+def test_training_script_exports_compatibility_metadata(tmp_path):
+    import pandas as pd
+    import sklearn
+    from backend.train_model import FEATURES, train_crop_model
+
+    data = pd.DataFrame(
+        [{**{feature: float(i + offset) for i, feature in enumerate(FEATURES)},
+          "label": label}
+         for label, offset in (("crop_a", 1), ("crop_b", 2))
+         for _ in range(10)]
+    )
+    csv_path = tmp_path / "training.csv"
+    model_path = tmp_path / "crop_model.pkl"
+    data.to_csv(csv_path, index=False)
+    train_crop_model(str(csv_path), str(model_path))
+    metadata = json.loads(model_path.with_suffix(".meta.json").read_text(encoding="utf-8"))
+    assert metadata["sklearn_version"] == sklearn.__version__
+    assert metadata["features"] == FEATURES
+    assert metadata["n_classes"] == 2
 
 
 def test_soil_labels_match_cnn_classes():

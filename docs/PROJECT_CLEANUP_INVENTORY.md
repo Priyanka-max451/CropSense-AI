@@ -112,7 +112,7 @@ Each file or directory is assessed against the required decision criteria:
 | `frontend/src/pages/HistoryPage.css` | A | Styles for history explorer component | **Keep** in `frontend/src/pages/` | Production styling component. |
 | `frontend/public/index.html` | A | HTML5 template with Google Fonts preconnect | **Keep** in `frontend/public/` | Required for React web application. |
 | `frontend/package.json` | A | Node.js manifest and dependency versions | **Keep** in `frontend/` | Required to build and run frontend. |
-| `frontend/package-lock.json` | A | Exact dependency version lockfile | **Keep** in `frontend/` | Guarantees deterministic `npm install`. |
+| `frontend/package-lock.json` | A | Exact dependency version lockfile | **Keep** in `frontend/` | Guarantees deterministic `npm ci`. |
 | `frontend/Dockerfile` | A | Multi-stage Docker containerization specification | **Keep** in `frontend/` | Containerization asset. |
 | `frontend/.env` | A/Secret | React frontend API base URL configuration | **Protect** via `.gitignore` / create `.env.example` | Prevent accidental URL leak; provide sample. |
 | `frontend/build/` | G | Production build artifacts | **Keep local / Ignore in git** | Build artifact; can be regenerated with `npm run build`. |
@@ -174,7 +174,7 @@ Each file or directory is assessed against the required decision criteria:
 | Folder | Category | Purpose | Recommendation | Rationale |
 |:---|:---:|:---|:---:|:---|
 | `.venv/` | G | Local Python virtual environment | **Keep local / Ignore in git** | Must NOT be pushed to GitHub (machine-specific binaries). |
-| `frontend/node_modules/` | G | Local npm dependencies | **Keep local / Ignore in git** | Must NOT be pushed to GitHub (regenerated via `npm install`). |
+| `frontend/node_modules/` | G | Local npm dependencies | **Keep local / Ignore in git** | Must NOT be pushed to GitHub (regenerated via `npm ci`). |
 
 ---
 
