@@ -214,7 +214,7 @@ Captured by the end-to-end test (`docs/assets/screenshots/`):
 
 ## Deployment
 
-The static frontend is deployed on Vercel. **The backend is not deployed or verified at a public health URL.** Production history access now requires a single-admin login configured with backend-only secrets. Prediction records remain in one shared administrator history; there are no separate farmer accounts or per-user history. The backend still needs a verified Docker runtime and a Render service before the frontend can be connected. It needs at least 4 GB RAM and a persistent volume; serverless platforms are unsuitable. The repository includes [`render.yaml`](render.yaml) for a Docker-based Render Blueprint. See:
+The static frontend is deployed on Vercel. **The backend is not deployed or verified at a public health URL.** Production history access now requires a single-admin login configured with backend-only secrets. Prediction records remain in one shared administrator history; there are no separate farmer accounts or per-user history. The repository's Render Blueprint is set to the free plan for an experiment, but Render Free provides only 512 MB RAM (the backend needs at least 3 GB) and no persistent disk; model startup may fail and SQLite history is lost on restart, redeploy, or spin-down. Do not use that configuration for production. A production backend needs at least 4 GB RAM and persistent storage. See:
 
 - [docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md): Render setup from GitHub, backend health verification, Vercel API URL configuration, Docker Compose, rollback
 - [docs/PRODUCTION_ARCHITECTURE.md](docs/PRODUCTION_ARCHITECTURE.md)

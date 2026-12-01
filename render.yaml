@@ -3,15 +3,11 @@ services:
     name: cropsense-api
     runtime: docker
     region: oregon
-    plan: 2c-4g
+    plan: free
     branch: main
     dockerfilePath: ./Dockerfile.backend
     dockerContext: .
     healthCheckPath: /health
-    disk:
-      name: cropsense-data
-      mountPath: /app/data-runtime
-      sizeGB: 1
     envVars:
       - key: ENVIRONMENT
         value: production

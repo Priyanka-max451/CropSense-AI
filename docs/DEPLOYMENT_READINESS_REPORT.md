@@ -19,8 +19,8 @@
 | Public frontend | `https://frontend-lemon-iota-jmxx3bzc15.vercel.app/` returned HTTP 200 |
 | Vercel production environment | No production environment variables; `VITE_API_URL` is unset |
 | History access control | Single-admin signed session implemented; not yet verified on a deployed service |
-| Render backend | No verified Render service or public health URL |
-| Docker | Current Docker build did not complete; runtime and persistent-volume behavior are unverified |
+| Render backend | No verified Render service or public health URL; Blueprint is configured for a free-tier experiment |
+| Docker | Current Docker build did not complete; free-tier model startup and ephemeral SQLite behavior are unverified |
 | GitHub Actions | CI workflow was pushed on `main`; its run was still in progress at assessment time |
 
 The backend tests use `HF_HUB_OFFLINE=1` to load the cached chatbot embedding model/index. Two live-network tests are excluded from that run; do not interpret the offline suite as external API verification.
@@ -31,8 +31,8 @@ The current `/history` routes require a single-administrator session outside dev
 
 ## Outstanding deployment work
 
-1. Verify the Docker build, model startup, health, and persistent SQLite behavior.
-2. Authenticate to Render, apply the Blueprint, and enter the two required backend secrets.
+1. Verify the Docker build, model startup, `/health`, and temporary SQLite behavior on Render Free; the 512 MB limit is below the documented 3 GB minimum and may prevent startup.
+2. Authenticate to Render, apply the Free Blueprint, and enter the two required backend secrets.
 3. Test the exact Render `/health` URL, public prediction, admin login, and history access; do not use a guessed URL.
 4. Set Vercel Production `VITE_API_URL` to that verified backend origin and redeploy.
 5. Confirm browser-to-backend CORS/cookie behavior and end-to-end prediction, history, comparison, report, and chatbot behavior.
@@ -41,7 +41,7 @@ The current `/history` routes require a single-administrator session outside dev
 
 - Authenticate to Render and connect `Priyanka-max451/CropSense-AI`.
 - Generate and enter independent admin-password and session-signing secrets in Render.
-- Confirm Render plan and persistent disk availability/pricing for the model workload.
+- For a production deployment, use at least 4 GB RAM and a persistent disk; the current Free Blueprint is only an experiment, and its history is lost on restart, redeploy, or spin-down.
 - Set optional integration secrets only in Render's environment settings.
 - Configure Vercel Production only after a real backend passes the health and prediction checks.
 

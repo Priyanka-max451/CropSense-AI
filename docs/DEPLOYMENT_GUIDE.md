@@ -130,15 +130,17 @@ The repository includes [`render.yaml`](../render.yaml), a Blueprint for the Doc
 | Build command | None; Render builds the Dockerfile |
 | Start command | Dockerfile `CMD`: Uvicorn `backend.main:app`, binding to Render's `PORT` |
 | Python dependencies | Python 3.11 image; root `requirements.txt` (CPU PyTorch installed first) |
-| Health / persistence | `/health`; disk mounted at `/app/data-runtime` |
+| Plan / storage | Free plan; `/app/data-runtime` is ephemeral (no persistent disk) |
 | History access | `CROPSENSE_ADMIN_PASSWORD` and `CROPSENSE_SESSION_SECRET` entered as dashboard secrets |
 
-The service is configured with a 2 CPU / 4 GB memory plan and a 1 GB persistent disk mounted at `/app/data-runtime`. This is intentional: model initialization and SQLite persistence are not suitable for a small free instance or an ephemeral filesystem. Confirm current Render plan and disk pricing before creating the service.
+The Blueprint is configured for a **free-tier experiment only**. Render Free has 0.1 CPU and 512 MB RAM, while this backend requires at least 3 GB for TensorFlow and PyTorch; model startup may be killed before `/health` becomes ready. Free services cannot attach persistent disks, so SQLite history under `/app/data-runtime` is lost on restart, redeploy, or spin-down. Render spins an idle free service down after 15 minutes; waking it takes about a minute, followed by model startup. Do not use this deployment for production or real prediction history.
+
+Render Free also has monthly instance-hour, bandwidth, and build-pipeline limits. Check the workspace's included usage and spend limit before deploying; usage beyond included bandwidth or build minutes can incur charges when billing is enabled. A production deployment needs at least 4 GB RAM and a persistent disk; restore a paid compute plan and disk in `render.yaml` before using it for real users.
 
 1. Push the repository, including `render.yaml` and `Dockerfile.backend`, to the `main` branch on GitHub.
-2. In Render, choose **New → Blueprint**, connect the GitHub account if prompted, and select `Priyanka-max451/CropSense-AI`. Review the detected `cropsense-api` service and apply the Blueprint.
+2. In Render, choose **New → Blueprint**, connect the GitHub account if prompted, and select `Priyanka-max451/CropSense-AI`. Review that `cropsense-api` is on the **Free** plan with no disk, then apply the Blueprint.
 3. In the service's **Environment** settings, enter two independent secrets. Generate each with `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Use one as `CROPSENSE_ADMIN_PASSWORD` and the other as `CROPSENSE_SESSION_SECRET`. Save and redeploy; the app deliberately fails startup if either is missing or too short.
-4. Wait for the Docker build and deploy to finish. Check the service logs for model-loading errors. The health path is `/health`; it returns `503` until both models and the history store are ready, then returns `200` with `"status": "ok"`, both model `loaded` values as `true`, and `history_store.ok` as `true`. Render keeps probing while the models warm up and only routes traffic after health checks pass.
+4. Wait for the Docker build and deploy to finish. Check the service logs for out-of-memory or model-loading errors. The health path is `/health`; it returns `503` until both models and the history store are ready, then returns `200` with `"status": "ok"`, both model `loaded` values as `true`, and `history_store.ok` as `true`. On Render Free, failure to reach this state is likely due to the 512 MB memory limit; do not treat a running container alone as a successful deployment.
 5. Copy the service's exact URL from Render and verify it directly:
 
    ```powershell
