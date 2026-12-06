@@ -1,0 +1,49 @@
+services:
+  backend:
+    platform: linux/arm64
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+      args:
+        REQUIRE_ARM64: "1"
+    env_file:
+      - .env.oci
+    environment:
+      CROPSENSE_DB_PATH: /app/data-runtime/cropsense.db
+      CROPSENSE_LEGACY_HISTORY: /app/data-runtime/predictions_history.json
+    volumes:
+      - ./data-runtime:/app/data-runtime
+    expose:
+      - "8000"
+    mem_limit: 10g
+    cpus: 2.0
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 60s
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
+      interval: 30s
+      timeout: 10s
+      start_period: 300s
+      retries: 5
+
+  caddy:
+    image: caddy:2-alpine
+    platform: linux/arm64
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?Set API_DOMAIN in .env.oci}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/oci/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  caddy-data:
+  caddy-config:

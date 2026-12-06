@@ -59,7 +59,7 @@ jobs:
 
       - name: Audit frontend dependencies
         working-directory: frontend
-        run: npm audit --audit-level=high
+        run: npm audit --audit-level=moderate
 
       - name: Run frontend tests
         working-directory: frontend
@@ -68,3 +68,52 @@ jobs:
       - name: Build frontend
         working-directory: frontend
         run: npm run build
+
+  docker-arm64:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Confirm native ARM64 runner
+        run: test "$(uname -m)" = "aarch64"
+
+      - name: Build and verify ARM64 production image
+        run: docker build --platform linux/arm64 --build-arg REQUIRE_ARM64=1 -f Dockerfile.backend -t cropsense-backend:arm64 .
+
+      - name: Check readiness and SQLite persistence across restart
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker volume create cropsense-arm64-history
+          docker run --detach --name cropsense-arm64 \
+            --env ENVIRONMENT=development \
+            --volume cropsense-arm64-history:/app/data-runtime \
+            --publish 127.0.0.1:8000:8000 \
+            cropsense-backend:arm64
+
+          wait_for_health() {
+            local status=""
+            for attempt in $(seq 1 120); do
+              status="$(curl --silent --output /tmp/cropsense-health.json \
+                --write-out '%{http_code}' http://127.0.0.1:8000/health || true)"
+              if [ "$status" = "200" ]; then
+                python -c "import json; h=json.load(open('/tmp/cropsense-health.json')); assert h['status']=='ok'; assert h['crop_model']['loaded']; assert h['soil_model']['loaded']; assert h['history_store']['ok']; print('ARM64 health ready: crop model, soil model, SQLite')"
+                return 0
+              fi
+              sleep 5
+            done
+            docker logs cropsense-arm64
+            echo "ARM64 backend health check returned HTTP ${status:-unknown}" >&2
+            return 1
+          }
+
+          wait_for_health
+          docker exec cropsense-arm64 test -s /app/data-runtime/cropsense.db
+          history_id="$(docker exec cropsense-arm64 python -c "from backend import history; print(history.save_prediction({'location':'arm64-ci-persistence-check','soil_type':'Black','crops':[{'name':'Rice'}]})['id'])")"
+          test -n "$history_id"
+          docker restart cropsense-arm64
+          wait_for_health
+          docker exec --env HISTORY_ID="$history_id" cropsense-arm64 \
+            python -c "import os; from backend import history; assert history.get_prediction_by_id(os.environ['HISTORY_ID']); print('SQLite record survived container restart')"

@@ -214,17 +214,13 @@ Captured by the end-to-end test (`docs/assets/screenshots/`):
 
 ## Deployment
 
-The static frontend is deployed on Vercel. **The backend is not deployed or verified at a public health URL.** Production history access now requires a single-admin login configured with backend-only secrets. Prediction records remain in one shared administrator history; there are no separate farmer accounts or per-user history. The repository's Render Blueprint is set to the free plan for an experiment, but Render Free provides only 512 MB RAM (the backend needs at least 3 GB) and no persistent disk; model startup may fail and SQLite history is lost on restart, redeploy, or spin-down. Do not use that configuration for production. A production backend needs at least 4 GB RAM and persistent storage. See:
+The Vercel frontend is public, but **the backend is not deployed or verified at a public health URL**. Production history access requires a single-admin login configured with backend-only secrets; records are shared and are not partitioned by farmer. Render Free is unsuitable: its memory is below the model requirement and its filesystem is ephemeral. The selected no-cost target is an OCI Always Free Ampere A1 VM with persistent boot storage, a native ARM64 Docker build, and Caddy HTTPS. OCI capacity, free public ingress/DNS, a suitable hostname, and account/VM setup must be confirmed before deployment. See:
 
-- [docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md): Render setup from GitHub, backend health verification, Vercel API URL configuration, Docker Compose, rollback
+- [docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md): OCI A1 setup and SSH commands, ARM64 build gates, SQLite persistence, Caddy HTTPS, Vercel API configuration, and post-deployment checks
+- [docs/DEPLOYMENT_READINESS_REPORT.md](docs/DEPLOYMENT_READINESS_REPORT.md): verified state and remaining blockers
 - [docs/PRODUCTION_ARCHITECTURE.md](docs/PRODUCTION_ARCHITECTURE.md)
 - [docs/ENVIRONMENT_VARIABLES.md](docs/ENVIRONMENT_VARIABLES.md)
 - [docs/ML_VALIDATION_REPORT.md](docs/ML_VALIDATION_REPORT.md)
-
-```bash
-cp .env.production.example backend/.env.production    # edit CORS_ORIGINS etc.
-PUBLIC_API_URL=https://api.your-domain.org docker compose up -d --build
-```
 
 ## Limitations
 

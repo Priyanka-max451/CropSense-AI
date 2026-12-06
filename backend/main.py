@@ -306,8 +306,13 @@ async def predict(
         result["location"] = location_name.strip()
     try:
         await asyncio.to_thread(history.save_prediction, result, image.filename)
-    except Exception as e:   # history must never break a prediction
-        log.warning("Failed to save prediction to history: %s", e)
+    except Exception:
+        log.exception("Failed to save prediction to persistent history")
+        return _error(
+            503,
+            "history_unavailable",
+            "The prediction could not be saved to history. Please retry later.",
+        )
     return result
 
 

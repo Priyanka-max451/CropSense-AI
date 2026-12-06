@@ -77,3 +77,5 @@ data/predictions_history.corrupt-*.json
 # Production env files and local DB
 backend/.env.production
 data/cropsense.db*
+/.env.oci
+/data-runtime/

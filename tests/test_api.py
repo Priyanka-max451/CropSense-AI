@@ -139,6 +139,23 @@ def test_valid_prediction(client, mock_env, tmp_history, accepted_soil_image):
     assert len(hist) == 1 and hist[0]["npk_source_type"] == "published_measured"
 
 
+def test_prediction_is_not_returned_when_history_persistence_fails(
+    client, mock_env, accepted_soil_image, monkeypatch
+):
+    from backend import main
+
+    def fail_save(*_args, **_kwargs):
+        raise OSError("database unavailable")
+
+    monkeypatch.setattr(main.history, "save_prediction", fail_save)
+
+    response = _post(client, accepted_soil_image[0])
+
+    assert response.status_code == 503
+    assert response.json()["code"] == "history_unavailable"
+    assert "could not be saved to history" in response.json()["message"]
+
+
 def test_unknown_location_requires_soil_test(client, mock_env, tmp_history, accepted_soil_image):
     r = _post(client, accepted_soil_image[0], lat=DELHI[0], lon=DELHI[1])
     assert r.status_code == 422

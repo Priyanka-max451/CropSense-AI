@@ -11,6 +11,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     TF_CPP_MIN_LOG_LEVEL=2 \
     HF_HOME=/app/.hf-cache \
+    KERAS_HOME=/app/data-runtime/keras \
     PORT=8000 \
     ENVIRONMENT=production \
     CROPSENSE_DB_PATH=/app/data-runtime/cropsense.db \
@@ -20,13 +21,14 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 # libgl/glib are needed by OpenCV; curl for the health check.
-RUN apt-get update && apt-get install -y --no-install-recommends libglib2.0-0 curl \
+RUN apt-get update && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 libgomp1 curl \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
 RUN pip install --upgrade pip "setuptools>=84.1.0" \
  && pip install torch --index-url https://download.pytorch.org/whl/cpu \
  && pip install -r requirements.txt \
+ && pip check \
  && pip freeze > /app/requirements.lock
 
 # Only what the server needs at runtime (see .dockerignore).
@@ -35,6 +37,14 @@ COPY cnn/__init__.py cnn/predict_soil.py ./cnn/
 COPY models/crop_model.pkl models/crop_model.meta.json models/soil_cnn_model.keras models/soil_classes.json models/soil_cnn_metrics.json ./models/
 COPY datasets/Crop_recommendation_clean.csv ./datasets/
 COPY data/karnataka_main_places_npk_project_ready_v1.csv ./data/
+
+# Fail the image build if the checked-in production models cannot load on its target CPU architecture.
+ARG REQUIRE_ARM64=0
+RUN mkdir -p /app/data-runtime /app/.hf-cache \
+ && if [ "$REQUIRE_ARM64" = "1" ] && [ "$(uname -m)" != "aarch64" ]; then \
+      echo "This deployment requires a native ARM64 build." >&2; exit 1; \
+    fi \
+ && python -c "import cv2, faiss, platform, tensorflow as tf, torch; from backend.predict_api import _load_ml_model; from cnn.predict_soil import _load as load_soil, SOIL_CLASSES; crop=_load_ml_model(); kind, soil=load_soil(); assert kind == 'tf', kind; assert crop.n_features_in_ == 8, crop.n_features_in_; assert int(soil.output_shape[-1]) == len(SOIL_CLASSES); assert torch.zeros(1).device.type == 'cpu'; print('runtime preflight ok:', platform.machine(), 'tensorflow', tf.__version__, 'torch', torch.__version__, 'soil classes', len(SOIL_CLASSES))"
 
 # Pre-download the embedding model and build the chatbot index so the container starts offline-ready.
 RUN python -c "from backend.rag import ingest; ingest.build_index(force=True)" \
@@ -49,7 +59,7 @@ RUN if [ "$PIP_AUDIT" = "1" ]; then pip install pip-audit && pip-audit --progres
 
 USER cropsense
 EXPOSE 8000
-HEALTHCHECK --interval=30s --timeout=10s --start-period=120s --retries=3 \
+HEALTHCHECK --interval=30s --timeout=10s --start-period=300s --retries=3 \
   CMD curl -fsS "http://127.0.0.1:${PORT:-8000}/health" || exit 1
 
 # One worker per container: the models use ~2 GB; scale with more containers, not workers.

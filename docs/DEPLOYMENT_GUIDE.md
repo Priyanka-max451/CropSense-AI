@@ -1,6 +1,6 @@
 # Deployment Guide
 
-> **Status:** the Vercel frontend is publicly reachable, but has no production `VITE_API_URL`; no verified public FastAPI backend is deployed. Local backend/frontend validation passed, but the current Docker build and runtime are unverified. See the [deployment readiness report](DEPLOYMENT_READINESS_REPORT.md) for the current gate and evidence.
+> **Status (6 Dec 2026):** Vercel serves the frontend, but no production backend is deployed or configured. OCI Always Free A1 is the selected backend target; the deployment files and ARM64 image/readiness checks are in this repository. Provisioning, DNS, a verified public `/health`, and Vercel `VITE_API_URL` still require an OCI VM and hostname. See the [deployment readiness report](DEPLOYMENT_READINESS_REPORT.md).
 
 ## 1. What the backend needs from a host
 
@@ -69,7 +69,119 @@ docker run --rm cropsense-backend:1.0.0 cat /app/requirements.lock > requirement
 6. History lives in the named volume `cropsense-data`. Back it up with:
    `docker run --rm -v cropsense-data:/d -v $PWD:/b alpine tar czf /b/cropsense-data.tgz -C /d .`
 
-## 5. Option B: managed container host + static frontend
+## 5. OCI Always Free A1 (Ubuntu ARM64)
+
+The OCI-specific production stack is `compose.oci.yaml`; it runs only the FastAPI backend and Caddy. Caddy terminates HTTPS and forwards to the API over the private Compose network. Port 8000 is not published. SQLite, the legacy-history migration file, and Keras runtime config are bind-mounted at `./data-runtime`, so they survive container replacement/restart on the VM's boot volume.
+
+### ARM64 compatibility and build-time gates
+
+- The backend image uses the multi-architecture `python:3.11-slim` base and is built natively on the A1 VM (`platform: linux/arm64`); do not build it on Windows/x86 and copy that image to the VM.
+- Python 3.11 Linux AArch64 binary wheels are published for TensorFlow (PyPI's current TensorFlow release), PyTorch CPU (the PyTorch CPU index), FAISS CPU, scikit-learn 1.9.1, and OpenCV headless. TensorFlow's install guide notes that Linux ARM64 CPU builds are maintained by AWS. See [TensorFlow install](https://www.tensorflow.org/install/pip), [TensorFlow on PyPI](https://pypi.org/project/tensorflow/), [PyTorch CPU wheels](https://download.pytorch.org/whl/cpu/torch/), [FAISS CPU on PyPI](https://pypi.org/project/faiss-cpu/), and [scikit-learn on PyPI](https://pypi.org/project/scikit-learn/).
+- The Docker build runs `pip check`, imports the native libraries, loads the actual checked-in Random Forest and MobileNetV2 Keras models, and checks their expected feature/class dimensions. Compose passes `REQUIRE_ARM64=1`, so it fails rather than silently producing a non-ARM deployment. It also builds the RAG/FAISS index on target architecture.
+- GitHub Actions has a native ARM64 Docker build + container readiness job. The OCI deployment is still **not verified** until that job passes and the same image starts healthy on the provisioned VM.
+
+### 1. Create an SSH key on your own computer
+
+PowerShell (Windows):
+
+```powershell
+ssh-keygen -t ed25519 -a 64 -f "$env:USERPROFILE\.ssh\cropsense_oci" -C "cropsense-oci"
+Get-Content "$env:USERPROFILE\.ssh\cropsense_oci.pub"
+```
+
+Enter only the `.pub` public key into OCI. Keep the private key in your local SSH directory; never upload or share it.
+
+### 2. Provision only Always Free resources in OCI
+
+In the OCI Console, select your tenancy's **home region** and create:
+
+1. A VCN using **Start VCN Wizard → Create VCN with Internet Connectivity**.
+2. A Compute VM using an Ubuntu 24.04 **AArch64/ARM64** image explicitly marked **Always Free Eligible** and shape `VM.Standard.A1.Flex`. Allocate at most the free quota (recommended: 2 OCPUs, 12 GB memory).
+3. A boot volume only within the tenancy's remaining Always Free block-volume allowance. Budget disk space for the multi-GB ML image plus Docker layers, model cache, and SQLite; keep all attached volumes within the current Always Free quota.
+4. A public subnet and ephemeral public IPv4 only if the OCI cost estimate marks them as $0. Add ingress TCP 22 only from your current public IP `/32`; allow TCP 80 and 443 from the internet for HTTP redirect/Let's Encrypt and HTTPS. Do not open port 8000. If the console shows any charge or the free quota is exhausted, stop and do not create the resource.
+5. Before creating the VM, review the final cost estimate and account usage. OCI documents Always Free A1 compute/storage quotas, but capacity is regional, free resources can be unavailable, and Oracle can reclaim idle Always Free instances. Do not select a paid shape, reserved capacity, paid boot volume, load balancer, or paid domain.
+
+Use a domain you already own or a genuinely free DNS hostname. Add an `A` record for the API hostname pointing at the VM's assigned public IPv4. HTTPS issuance by Caddy requires a real DNS name that resolves publicly to this VM and reachable ports 80/443; do not substitute a made-up hostname. If no suitable hostname or $0 public ingress is available, stop here rather than paying for one.
+
+### 3. Connect and install open-source Docker packages
+
+Replace `<VM_PUBLIC_IP>` with the address shown by OCI:
+
+```powershell
+ssh -i "$env:USERPROFILE\.ssh\cropsense_oci" ubuntu@<VM_PUBLIC_IP>
+```
+
+On the Ubuntu VM:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y docker.io docker-compose-v2 git curl
+sudo systemctl enable --now docker
+sudo docker version
+sudo docker compose version
+uname -m
+```
+
+`uname -m` must print `aarch64`. Do not add the `ubuntu` user to the `docker` group; Docker socket access is root-equivalent, so use `sudo docker`.
+
+### 4. Fetch the deployment and create private runtime config
+
+```bash
+sudo install -d -o ubuntu -g ubuntu -m 0750 /opt/cropsense
+cd /opt/cropsense
+git clone --branch main --depth 1 https://github.com/Priyanka-max451/CropSense-AI.git
+cd /opt/cropsense/CropSense-AI
+cp .env.oci.example .env.oci
+chmod 600 .env.oci
+```
+
+Generate two independent values locally on the VM with `openssl rand -hex 32` (run it twice). Use a local terminal editor such as `nano .env.oci` to fill `API_DOMAIN` with the exact DNS hostname, keep `CORS_ORIGINS=https://frontend-lemon-iota-jmxx3bzc15.vercel.app`, and set the two generated values as `CROPSENSE_ADMIN_PASSWORD` and `CROPSENSE_SESSION_SECRET`. Keep `LLM_PROVIDER=offline` to avoid paid LLM APIs. Do not paste secrets into chat, GitHub, or this repository. The app rejects production startup if the password is under 16 characters or signing secret under 32.
+
+Prepare the persistent bind mount for the non-root container user (UID/GID 10001):
+
+```bash
+sudo install -d -o 10001 -g 10001 -m 0750 data-runtime
+sudo docker compose --env-file .env.oci -f compose.oci.yaml config --quiet
+```
+
+### 5. Build on A1, deploy, and validate before touching Vercel
+
+The first build downloads Python wheels and the chatbot embedding model and may take a while. It does not use a paid API:
+
+```bash
+sudo docker compose --env-file .env.oci -f compose.oci.yaml build --pull
+sudo docker compose --env-file .env.oci -f compose.oci.yaml up -d
+sudo docker compose --env-file .env.oci -f compose.oci.yaml ps
+sudo docker compose --env-file .env.oci -f compose.oci.yaml logs --tail=100 backend
+```
+
+Verify readiness locally on the VM and externally using the real hostname:
+
+```bash
+curl --fail --show-error https://<API_DOMAIN>/health
+```
+
+The response must be HTTP 200 and JSON must have `"status":"ok"`, `crop_model.loaded=true`, `soil_model.loaded=true`, and `history_store.ok=true`. The first boot may take several minutes while both ML models warm. A running container or Caddy certificate alone is not a successful deployment. The API docs should return 404 in production.
+
+Only after that succeeds, use Vercel **Project → Settings → Environment Variables** to set `VITE_API_URL` to `https://<API_DOMAIN>` for **Production**, then redeploy the frontend. Never set admin/session secrets in Vercel. The Vercel frontend origin is the exact allowed CORS origin in `.env.oci`; if it changes, update the backend CORS value and recreate the backend container.
+
+### 6. Public workflow and persistence checks
+
+1. Open the public Vercel URL and confirm a prediction uses a real soil photo and live external data. An unavailable weather/soil/NPK input must return the explicit missing-input response, not invented defaults.
+2. Sign in to History; verify listing/details, stats, delete, clear, and logout. The session cookie is Secure/HttpOnly/SameSite=None for the separate Vercel/API origins. Some browsers block cross-site cookies; test the actual target browsers. If admin history cannot retain its session, use a custom frontend/API hostname under the same registrable domain (or a same-origin HTTPS proxy) before launch.
+3. Confirm comparison and PDF report generation on the public site, plus chatbot retrieval in offline mode.
+4. After saving a prediction, restart the backend and verify the record remains:
+
+   ```bash
+   sudo docker compose --env-file .env.oci -f compose.oci.yaml restart backend
+   curl --retry 60 --retry-delay 5 --retry-connrefused --fail https://<API_DOMAIN>/health
+   ```
+
+5. Back up `data-runtime` regularly to storage you control. The VM's boot volume is persistent, but it is not a backup; a VM/volume deletion can still destroy data. Keep backups encrypted and do not commit them.
+
+The backend now returns an explicit HTTP 503 `history_unavailable` instead of returning a successful prediction when SQLite persistence fails. A prediction must not appear successful if its history row could not be saved.
+
+## 6. Option B: managed container host + static frontend
 
 1. Backend:
    - Deploy `Dockerfile.backend` as a web service with ≥ 4 GB RAM, health check path `/health`, a start-up grace of ≥ 120 s, and a request timeout of ≥ 60 s.
@@ -80,16 +192,16 @@ docker run --rm cropsense-backend:1.0.0 cat /app/requirements.lock > requirement
    - Configure single-page-app fallback to `index.html`.
 4. Add the frontend's origin to the backend's `CORS_ORIGINS`.
 
-## 6. Model files
+## 7. Model files
 - Shipped in git: `models/crop_model.pkl`, `models/soil_cnn_model.keras`, `models/soil_classes.json`, `models/soil_cnn_metrics.json`. The image copies only these.
 - **Keep them consistent:** the CNN's output size must equal the number of entries in `soil_classes.json`, and the crop model's soil encoding must match. The server refuses to predict if they don't match.
 - To update: retrain (see [ML_VALIDATION_REPORT.md](ML_VALIDATION_REPORT.md)), run `python -m pytest`, commit models, metrics and class file together, tag a release, and rebuild the image.
 - If model files grow past about 50 MB, move them to Git LFS or an artefact bucket and download them in the Dockerfile with a checksum.
 
-## 7. API URL configuration
+## 8. API URL configuration
 `VITE_API_URL` is compiled into the frontend. Changing the backend URL means **rebuilding** the frontend. The backend's `CORS_ORIGINS` must contain the frontend's exact origin (scheme + host + port).
 
-## 8. Post-deployment verification
+## 9. Post-deployment verification
 
 ```bash
 curl -fsS https://api.your-domain.org/health      # status "ok", crop_model.loaded, soil_model.loaded, history_store.ok
@@ -103,19 +215,19 @@ Then in a browser:
 2. Restart the backend and confirm the history is still there.
 3. Run the E2E test against the deployment: `E2E_APP_URL=https://app.your-domain.org python tests/e2e/run_e2e.py`.
 
-## 9. Rollback
+## 10. Rollback
 1. Images are tagged by version (`cropsense-backend:1.0.0`). Redeploy the previous tag: `docker compose up -d` with the old tag, or use the platform's "rollback to previous deploy".
 2. The frontend redeploys the previous build, which static hosts keep as deploy history.
 3. The database schema is versioned (`meta.schema_version`). Version 1 is the first SQLite schema; a future migration must keep data readable by the previous version, or take a backup first: `sqlite3 cropsense.db ".backup pre-upgrade.db"`.
 4. The legacy JSON history is never deleted by migration (`*.migrated-<timestamp>.json`).
 
-## 10. Monitoring hooks
+## 11. Monitoring hooks
 - `GET /health` for uptime checks; the Docker `HEALTHCHECK` is built in.
 - Structured logs on stdout (`cropsense.api`, `cropsense.predict`, `cropsense.environment`, `cropsense.history`). Forward them to the platform's log service.
 - External API failures are logged as warnings with the service name and reason, never with keys.
 - To add error tracking (e.g. Sentry), initialise its SDK in `backend/main.py` behind an environment variable; it isn't bundled, to avoid sending data to a third party by default.
 
-## Render deployment from GitHub
+## Render Blueprint: free-tier experiment only
 
 The repository includes [`render.yaml`](../render.yaml), a Blueprint for the Docker backend. It uses the repository root as the build context, `Dockerfile.backend` as the Dockerfile, and the Dockerfile's Uvicorn command as the start command. Render supplies `PORT`; the container now binds to that port (defaulting to 8000 for local Docker). Runtime Python dependencies are installed from the root `requirements.txt` inside the image. No separate Render build or start command is needed.
 
