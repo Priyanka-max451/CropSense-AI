@@ -18,14 +18,15 @@
 - Free tiers with 512 MB RAM.
 - Purely stateless platforms (e.g. Cloud Run) *unless* history is moved to an external database. Cloud Run's filesystem is not persistent, so SQLite would lose data.
 
-**Suitable:**
-- Any VM or container host with a persistent volume, for example:
-  - a small cloud VM (2 vCPU / 4 GB) running Docker Compose: the simplest and most predictable option
-  - Fly.io machines with a volume
-  - Render or Railway services with a persistent disk on a plan with ≥ 4 GB RAM
-  - Hugging Face Spaces (Docker) with persistent storage enabled
+**Free-hosting assessment (9 Dec 2026):**
 
-Check each provider's current limits and pricing before choosing.
+- **OCI Always Free A1 VM:** best fit if an [Always Free A1 allocation](https://www.oracle.com/cloud/free/) is available in your home region. It provides a long-running ARM64 VM and persistent boot storage without the host RAM restriction of this project owner's PC. Account verification, capacity, network ingress, and selected-resource cost must be checked in the OCI Console before creation. See Section 5.
+- **This computer + Cloudflare Quick Tunnel:** temporary demo only. It preserves local SQLite and avoids a hosted VM, but this machine recently had only 0.49 GiB RAM available while the loaded backend needs about 1.52 GiB. The safe startup script refuses to run below 2.0 GiB free RAM. See [QUICK_TUNNEL_DEMO.md](QUICK_TUNNEL_DEMO.md).
+- **Render Free:** not suitable: 512 MB RAM is below the measured backend requirement, and the filesystem is ephemeral. Persistent disks and larger instances are paid ([current pricing](https://render.com/pricing)).
+- **Hugging Face Spaces:** current [Spaces documentation](https://huggingface.co/docs/hub/spaces-overview) says creating Docker Spaces that run on compute requires a paid plan; free compute is limited to ZeroGPU Spaces and is not a general-purpose free Docker host. [Space disk is ephemeral](https://huggingface.co/docs/hub/spaces-storage) unless an attached Storage Bucket is configured. Do not rely on the older claim that free Docker Spaces provide persistent deployment storage.
+- **Cloud Run:** has a monthly request-based free allowance, but it is metered usage that requires a billing account and can incur charges beyond included quotas ([pricing](https://cloud.google.com/run/pricing)). Its container filesystem is not persistent, so SQLite history would be lost; an external database and cost controls would be required. This is not a strict no-billing/no-cost alternative.
+
+Under the strict free-only requirement, OCI A1 is the practical hosted option found for the full backend plus persistent SQLite. Other managed hosts need paid compute/storage or require additional billing/database changes. Always verify provider limits and the console cost estimate before provisioning.
 
 **Frontend:** static files. Use any static host or CDN (Netlify, Vercel static, Cloudflare Pages, GitHub Pages, S3+CloudFront), or the nginx container in `docker-compose.yml`.
 

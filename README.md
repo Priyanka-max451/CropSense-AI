@@ -218,6 +218,7 @@ The Vercel frontend is public, but **the backend is not deployed or verified at 
 
 - [docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md): OCI A1 setup and SSH commands, ARM64 build gates, SQLite persistence, Caddy HTTPS, Vercel API configuration, and post-deployment checks
 - [docs/DEPLOYMENT_READINESS_REPORT.md](docs/DEPLOYMENT_READINESS_REPORT.md): verified state and remaining blockers
+- [docs/QUICK_TUNNEL_DEMO.md](docs/QUICK_TUNNEL_DEMO.md): temporary local-backend demo using Cloudflare Quick Tunnel
 - [docs/PRODUCTION_ARCHITECTURE.md](docs/PRODUCTION_ARCHITECTURE.md)
 - [docs/ENVIRONMENT_VARIABLES.md](docs/ENVIRONMENT_VARIABLES.md)
 - [docs/ML_VALIDATION_REPORT.md](docs/ML_VALIDATION_REPORT.md)
